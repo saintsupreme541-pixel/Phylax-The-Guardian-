@@ -1,0 +1,256 @@
+# gatekeeper.py  —  Person 1: Budget Limits, Loop Detection & Forecasting
+from datetime import datetime
+
+# --- 1. SETTINGS (Person 3's dashboard sliders can change these live) ---
+BUDGETS = {
+    "Support-Bot": 5.00,
+    "Marketing-AI": 8.00,
+    "Code-Helper": 10.00,
+}
+
+MAX_STEPS_PER_TRACE = 4      # Block if same trace_id runs more than 4 times
+SOFT_LIMIT_PERCENT = 0.80    # At 80% of budget -> switch to a cheaper model
+CHEAPER_MODEL = "gemini-3.5-flash-lite"
+
+# --- 2. IN-MEMORY TRACKING (Stores live activity during the demo) ---
+history = []                 # Every request that passed through the gatekeeper
+agent_policies = {}          # Custom rules enforced after clicking "Verify Fix"
+project_last_version = {}    # Tracks latest deploy_version per project
+
+
+def get_project_spend(project: str) -> float:
+    """Adds up how much money a project has actually spent so far."""
+    return round(
+        sum(row["final_cost_usd"] for row in history if row["project"] == project),
+        4,
+    )
+
+
+def get_project_baseline_cost(project: str) -> float:
+    """Finds the normal average cost of one request for this project."""
+    normal_costs = [
+        row["original_cost_usd"]
+        for row in history
+        if row["project"] == project and row["status"] == "ALLOWED"
+    ]
+    if not normal_costs:
+        return 0.08  # Safe default normal cost if no history exists yet
+    return sum(normal_costs) / len(normal_costs)
+
+
+def check_request(request: dict) -> dict:
+    """
+    Main Gatekeeper function.
+    Receives one request dictionary and decides:
+    ALLOWED, DOWNGRADED, FLAGGED, or BLOCKED.
+    """
+    project = request.get("project", "Support-Bot")
+    agent_id = request.get("agent_id", "unknown-agent")
+    trace_id = request.get("trace_id", "no-trace")
+    deploy_version = request.get("deploy_version", "v1.0")
+    original_model = request.get("model", "gpt-6.3-astra")
+    original_cost = float(request.get("cost_usd", 0.05))
+
+    # Give any new unknown project a default $5 budget
+    budget_limit = BUDGETS.get(project, 5.00)
+    spent_so_far = get_project_spend(project)
+
+    # Default outcome (assume request is safe unless a rule catches it)
+    status = "ALLOWED"
+    reason = "Normal usage"
+    final_model = original_model
+    final_cost = original_cost
+    saved_usd = 0.0
+    alert = False
+
+    # --- RULE 0: Check if an engineer already locked this agent ---
+    policy = agent_policies.get(agent_id)
+    if policy == "BLOCK":
+        status = "BLOCKED"
+        reason = f"Agent '{agent_id}' is locked by Guardian Policy"
+        final_cost = 0.0
+        saved_usd = original_cost
+        alert = True
+
+    # --- RULE 1: Runaway Loop Detection (same trace_id repeating too fast) ---
+    elif sum(1 for row in history[-15:] if row["trace_id"] == trace_id) >= MAX_STEPS_PER_TRACE:
+        status = "BLOCKED"
+        reason = f"Runaway Agent Loop Detected (trace {trace_id} exceeded {MAX_STEPS_PER_TRACE} steps)"
+        final_cost = 0.0
+        saved_usd = original_cost
+        alert = True
+
+    # --- RULE 2: Hard Budget Limit (100% spent -> HARD BLOCK) ---
+    elif spent_so_far + original_cost > budget_limit:
+        status = "BLOCKED"
+        reason = f"Budget Limit Reached (${spent_so_far:.2f} / ${budget_limit:.2f})"
+        final_cost = 0.0
+        saved_usd = original_cost
+        alert = True
+
+    # --- RULE 3: Soft Budget Limit (80% spent -> AUTO DOWNGRADE) ---
+    elif (spent_so_far / budget_limit) >= SOFT_LIMIT_PERCENT or policy == "DOWNGRADE":
+        status = "DOWNGRADED"
+        reason = f"Auto-Downgraded to {CHEAPER_MODEL} to save cost"
+        final_model = CHEAPER_MODEL
+        final_cost = round(original_cost * 0.25, 4)  # Cheaper model saves 75%
+        saved_usd = round(original_cost - final_cost, 4)
+        alert = False
+
+    # --- RULE 4: Bad Deploy Cost Spike Detection ---
+    else:
+        baseline = get_project_baseline_cost(project)
+        prev_version = project_last_version.get(project)
+        version_changed = (prev_version is not None and prev_version != deploy_version) or ("buggy" in deploy_version.lower())
+
+        if version_changed and original_cost >= (baseline * 3):
+            status = "FLAGGED"
+            reason = f"Cost Spike After New Deploy ({deploy_version}: ${original_cost:.2f} vs normal ${baseline:.2f})"
+            alert = True
+
+    # Remember the latest deploy version seen for this project
+    project_last_version[project] = deploy_version
+
+    # Save the decision to our history table (so Person 3 can show it on screen)
+    record = {
+        "time": datetime.now().strftime("%H:%M:%S"),
+        "provider": request.get("provider", "OpenAI"),
+        "project": project,
+        "user": request.get("user", "unknown"),
+        "agent_id": agent_id,
+        "trace_id": trace_id,
+        "deploy_version": deploy_version,
+        "original_model": original_model,
+        "final_model": final_model,
+        "tokens": request.get("tokens", 0),
+        "original_cost_usd": original_cost,
+        "final_cost_usd": final_cost,
+        "saved_usd": saved_usd,
+        "status": status,
+        "reason": reason,
+        "alert": alert,
+    }
+    history.append(record)
+
+    return {
+        "status": status,
+        "reason": reason,
+        "final_model": final_model,
+        "final_cost_usd": final_cost,
+        "saved_usd": saved_usd,
+        "alert": alert,
+    }
+
+
+def get_forecast(project: str) -> dict:
+    """
+    Predicts how fast a project is burning money and when it will run out.
+    """
+    budget = BUDGETS.get(project, 5.00)
+    spent = get_project_spend(project)
+    remaining = max(0.0, round(budget - spent, 4))
+    percent_used = round((spent / budget) * 100, 1) if budget > 0 else 100.0
+
+    project_rows = [row for row in history if row["project"] == project and row["final_cost_usd"] > 0]
+    if not project_rows:
+        return {
+            "project": project,
+            "spent_usd": 0.0,
+            "budget_usd": budget,
+            "percent_used": 0.0,
+            "projected_daily_usd": 0.0,
+            "hours_until_exhausted": "Safe (No spend yet)",
+        }
+
+    # Estimate burn rate from the last 5 paid requests (assuming ~20 requests/hour)
+    recent_avg = sum(r["final_cost_usd"] for r in project_rows[-5:]) / len(project_rows[-5:])
+    hourly_burn = recent_avg * 20
+    projected_daily = round(hourly_burn * 24, 2)
+
+    if remaining <= 0:
+        hours_left = "0 hrs (EXHAUSTED)"
+    elif hourly_burn > 0:
+        hours_left = f"{round(remaining / hourly_burn, 1)} hrs"
+    else:
+        hours_left = "Safe"
+
+    return {
+        "project": project,
+        "spent_usd": round(spent, 2),
+        "budget_usd": budget,
+        "percent_used": percent_used,
+        "projected_daily_usd": projected_daily,
+        "hours_until_exhausted": hours_left,
+    }
+
+
+def get_metrics() -> dict:
+    """Returns the 4 big top-row numbers for Person 3's dashboard."""
+    return {
+        "total_spent_usd": round(sum(r["final_cost_usd"] for r in history), 2),
+        "total_saved_usd": round(sum(r["saved_usd"] for r in history), 2),
+        "blocked_count": sum(1 for r in history if r["status"] == "BLOCKED"),
+        "downgraded_count": sum(1 for r in history if r["status"] == "DOWNGRADED"),
+        "total_requests": len(history),
+    }
+
+
+def get_history() -> list:
+    """Returns all logged requests for the live dashboard table."""
+    return history
+
+
+def set_budget(project: str, new_limit_usd: float):
+    """Lets Person 3's sidebar slider update a project's budget live."""
+    BUDGETS[project] = float(new_limit_usd)
+
+
+def set_max_loop_steps(steps: int):
+    """Lets Person 3's sidebar slider change the loop limit live."""
+    global MAX_STEPS_PER_TRACE
+    MAX_STEPS_PER_TRACE = int(steps)
+
+
+def apply_policy(agent_id: str, mode: str):
+    """
+    Called when the user clicks 'Verify & Enforce' in the dashboard.
+    mode can be 'BLOCK', 'DOWNGRADE', or 'NORMAL'.
+    """
+    if mode == "NORMAL":
+        agent_policies.pop(agent_id, None)
+    else:
+        agent_policies[agent_id] = mode
+
+
+def reset():
+    """Clears all history so you can start a fresh demo cleanly."""
+    history.clear()
+    agent_policies.clear()
+    project_last_version.clear()
+
+
+# --- 3. QUICK SELF-TEST (Person 1 can run `python gatekeeper.py` right now) ---
+if __name__ == "__main__":
+    print("--- Testing Normal Request ---")
+    normal_req = {
+        "provider": "OpenAI",
+        "model": "gpt-6.3-astra",
+        "project": "Support-Bot",
+        "user": "rahul@company.com",
+        "agent_id": "refund-agent",
+        "trace_id": "run_101",
+        "deploy_version": "v2.3",
+        "tokens": 1200,
+        "cost_usd": 0.05,
+    }
+    print(check_request(normal_req))
+
+    print("\n--- Testing Runaway Loop (6 calls with same trace_id) ---")
+    for step in range(1, 7):
+        loop_req = dict(normal_req, trace_id="run_loop_999", cost_usd=0.40)
+        res = check_request(loop_req)
+        print(f"Step {step}: {res['status']} -> {res['reason']}")
+
+    print("\n--- Testing Forecast & Metrics ---")
+    print("Forecast:", get_forecast("Support-Bot"))
+    print("Metrics:", get_metrics())
