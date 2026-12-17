@@ -299,6 +299,15 @@ def _dispatch_investigation(background_tasks: BackgroundTasks, result: dict[str,
         background_tasks.add_task(memory.investigate_incident, record, record.get("incident_id"))
 
 
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "service": "Intelligent AI Usage & Cost Guardian",
+        "status": "ok",
+        "health": "/health",
+    }
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {"status": "ok", "mock_upstream": MOCK_UPSTREAM, "memory": memory.get_connection_status()}
