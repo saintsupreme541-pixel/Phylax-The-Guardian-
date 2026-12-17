@@ -15,7 +15,10 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 load_dotenv()
-DB_PATH = Path(os.getenv("GUARDIAN_DB_PATH", Path(__file__).with_name("guardian.db")))
+if os.getenv("VERCEL"):
+    DB_PATH = Path("/tmp/guardian.db")
+else:
+    DB_PATH = Path(os.getenv("GUARDIAN_DB_PATH", Path(__file__).with_name("guardian.db")))
 DEFAULT_BUDGETS = {"Support-Bot": 5.0, "Marketing-AI": 8.0, "Code-Helper": 10.0}
 DEFAULT_SETTINGS = {"max_steps": "4"}
 _connection_state = local()

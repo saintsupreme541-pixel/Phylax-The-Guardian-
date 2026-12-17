@@ -10,13 +10,32 @@ import requests
 import streamlit as st
 from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).with_name(".env"))
+
+# Streamlit Community Cloud exposes integration settings through st.secrets.
+# Copy keys into the environment before importing modules that read credentials
+# at startup, while allowing local .env files to remain the fallback.
+try:
+    for secret_name in (
+        "GROQ_API_KEY",
+        "HINDSIGHT_API_KEY",
+        "HINDSIGHT_API_URL",
+        "HINDSIGHT_BASE_URL",
+        "GUARDIAN_API_URL",
+    ):
+        secret_value = st.secrets.get(secret_name)
+        if secret_value is not None and str(secret_value).strip():
+            os.environ[secret_name] = str(secret_value).strip()
+except Exception:
+    # Local runs may not have Streamlit secrets configured. load_dotenv below
+    # remains the normal development path.
+    pass
+
 import simulator
 import database as db
 import gatekeeper
 import groq_client
 import memory
-
-load_dotenv(Path(__file__).with_name(".env"))
 
 import guardian_ui as ui
 from guardian_art import icon
@@ -26,7 +45,10 @@ try:
 except ImportError:
     st_autorefresh = None
 
-API_URL = os.getenv("GUARDIAN_API_URL", "http://localhost:8000").rstrip("/")
+EXTERNAL_API_URL = os.getenv("GUARDIAN_API_URL", "").strip()
+API_URL = EXTERNAL_API_URL or "http://localhost:8000"
+API_URL = API_URL.rstrip("/")
+DIRECT_LOCAL_MODE = not bool(EXTERNAL_API_URL)
 
 st.set_page_config(
     page_title="AI Usage & Cost Guardian",
@@ -132,11 +154,11 @@ except requests.RequestException:
     memories = memory.get_memory_log()
     health = {"mock_upstream": True, "memory": memory.get_connection_status()}
 
-if not api_available:
+if not api_available and EXTERNAL_API_URL:
     st.markdown(
         '<span style="display:inline-block;color:#94a3b8;font-size:.78rem;'
         'border:1px solid #334155;border-radius:999px;padding:.12rem .55rem;">'
-        'Proxy offline · direct/local mode</span>',
+        'Proxy offline · external API configured</span>',
         unsafe_allow_html=True,
     )
 
