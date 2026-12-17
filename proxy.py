@@ -9,12 +9,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from dotenv import load_dotenv
@@ -23,8 +24,10 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 import database as db
 import gatekeeper
+import groq_client
 import memory
 import pricing
+import simulator
 
 app = FastAPI(title="Intelligent AI Usage & Cost Guardian", version="1.0.0")
 MOCK_UPSTREAM = os.getenv("MOCK_UPSTREAM", "true").strip().lower() in {"1", "true", "yes", "on"}
@@ -54,6 +57,27 @@ class VerifyIncident(BaseModel):
     policy: str
     fix_note: str = ""
     require_cloud: bool = False
+
+
+class GuardrailsUpdate(BaseModel):
+    budgets: dict[str, float] = Field(default_factory=dict)
+    max_steps: int = Field(ge=1, le=100)
+
+
+class GroqTestRequest(BaseModel):
+    prompt: str = Field(min_length=1)
+    project: str = "Support-Bot"
+    agent_id: str = "groq-test-agent"
+
+
+class LearningFollowupRequest(BaseModel):
+    incident_id: str
+    verification: dict[str, Any]
+
+
+@lru_cache(maxsize=1)
+def _load_dashboard_html() -> str:
+    return Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
 
 
 def _token_estimate(payload: dict[str, Any], trust_declared: bool = False) -> int:
@@ -299,13 +323,10 @@ def _dispatch_investigation(background_tasks: BackgroundTasks, result: dict[str,
         background_tasks.add_task(memory.investigate_incident, record, record.get("incident_id"))
 
 
-@app.get("/")
-def root() -> dict[str, str]:
-    return {
-        "service": "Intelligent AI Usage & Cost Guardian",
-        "status": "ok",
-        "health": "/health",
-    }
+@app.get("/", response_class=HTMLResponse)
+def root() -> HTMLResponse:
+    """Serve the interactive Guardian web dashboard."""
+    return HTMLResponse(_load_dashboard_html())
 
 
 @app.get("/health")
@@ -313,35 +334,38 @@ def health() -> dict[str, Any]:
     return {"status": "ok", "mock_upstream": MOCK_UPSTREAM, "memory": memory.get_connection_status()}
 
 
-@app.post("/v1/chat/completions")
-def chat_completions(
+def _evaluate_and_record_chat(
     payload: dict[str, Any],
-    background_tasks: BackgroundTasks,
-    project_header: str | None = Header(None, alias="x-guardian-project"),
-    agent_header: str | None = Header(None, alias="x-guardian-agent-id"),
-    trace_header: str | None = Header(None, alias="x-guardian-trace-id"),
-    user_header: str | None = Header(None, alias="x-guardian-user-id"),
-    deploy_header: str | None = Header(None, alias="x-guardian-deploy-sha"),
-):
+    *,
+    project: str,
+    agent_id: str,
+    trace_id: str,
+    user_id: str,
+    deploy_sha: str,
+    deploy_version: str,
+    background_tasks: BackgroundTasks | None = None,
+) -> tuple[int, dict[str, Any], dict[str, str], dict[str, Any]]:
     if payload.get("stream") is True:
-        return JSONResponse(
-            status_code=501,
-            content=_provider_error(
+        return (
+            501,
+            _provider_error(
                 "Streaming chat completions are not supported by this MVP; send stream=false.",
                 "unsupported_feature",
             ),
+            {},
+            {},
         )
     model = str(payload.get("model", "gpt-6.3-astra"))
     provider = pricing.provider_for(model)
     input_tokens = _token_estimate(payload, trust_declared=MOCK_UPSTREAM)
     output_tokens = _output_estimate(payload, trust_declared=MOCK_UPSTREAM)
     decision = gatekeeper.check_request({
-        "project": project_header or payload.get("project", "Support-Bot"),
-        "agent_id": agent_header or payload.get("agent_id", "unknown-agent"),
-        "trace_id": trace_header or payload.get("trace_id") or str(uuid.uuid4()),
-        "user": user_header or payload.get("user_id", "unknown"),
-        "deploy_sha": deploy_header or payload.get("deploy_sha", ""),
-        "deploy_version": deploy_header or payload.get("deploy_version", "unknown"),
+        "project": project,
+        "agent_id": agent_id,
+        "trace_id": trace_id,
+        "user": user_id,
+        "deploy_sha": deploy_sha,
+        "deploy_version": deploy_version,
         "provider": provider,
         "model": model,
         "messages": payload.get("messages", []),
@@ -350,18 +374,20 @@ def chat_completions(
         "output_tokens": output_tokens,
     })
     record = decision["record"]
-    _dispatch_investigation(background_tasks, decision)
+    if background_tasks is not None:
+        _dispatch_investigation(background_tasks, decision)
     if decision["status"] == "BLOCKED":
-        return JSONResponse(
-            status_code=429,
-            content={
+        return (
+            429,
+            {
                 **_provider_error(decision["reason"], "guardian_blocked"),
                 "guardian": {
                     "status": decision["status"], "incident_type": decision["incident_type"],
                     "record": record,
                 },
             },
-            headers={"x-guardian-status": decision["status"]},
+            {"x-guardian-status": decision["status"]},
+            decision,
         )
 
     routed_payload = dict(payload)
@@ -404,26 +430,54 @@ def chat_completions(
         "response_status": upstream_status,
     })
     if upstream_status >= 400 and gatekeeper.record_upstream_outcome(record, upstream_status):
-        background_tasks.add_task(memory.investigate_incident, record, record.get("incident_id"))
+        decision["alert"] = True
+        if background_tasks is not None:
+            background_tasks.add_task(memory.investigate_incident, record, record.get("incident_id"))
     if upstream_status >= 400:
-        return JSONResponse(
-            status_code=upstream_status,
-            content={
+        return (
+            upstream_status,
+            {
                 **response_data,
                 "guardian": {"status": decision["status"], "incident_type": record.get("incident_type")},
             },
-            headers={"x-guardian-status": decision["status"]},
+            {"x-guardian-status": decision["status"]},
+            decision,
         )
     if not MOCK_UPSTREAM:
         gatekeeper.record_upstream_outcome(record, upstream_status)
-    return JSONResponse(
-        content=response_data,
-        headers={
+    return (
+        200,
+        response_data,
+        {
             "x-guardian-status": decision["status"],
             "x-guardian-model": decision["final_model"],
             "x-guardian-cost-usd": f"{final_cost:.8f}",
         },
+        decision,
     )
+
+
+@app.post("/v1/chat/completions")
+def chat_completions(
+    payload: dict[str, Any],
+    background_tasks: BackgroundTasks,
+    project_header: str | None = Header(None, alias="x-guardian-project"),
+    agent_header: str | None = Header(None, alias="x-guardian-agent-id"),
+    trace_header: str | None = Header(None, alias="x-guardian-trace-id"),
+    user_header: str | None = Header(None, alias="x-guardian-user-id"),
+    deploy_header: str | None = Header(None, alias="x-guardian-deploy-sha"),
+):
+    status_code, content, headers, _ = _evaluate_and_record_chat(
+        payload,
+        project=str(project_header or payload.get("project", "Support-Bot")),
+        agent_id=str(agent_header or payload.get("agent_id", "unknown-agent")),
+        trace_id=str(trace_header or payload.get("trace_id") or uuid.uuid4()),
+        user_id=str(user_header or payload.get("user_id", "unknown")),
+        deploy_sha=str(deploy_header or payload.get("deploy_sha", "")),
+        deploy_version=str(deploy_header or payload.get("deploy_version", "unknown")),
+        background_tasks=background_tasks,
+    )
+    return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 
 @app.post("/webhooks/deploy")
@@ -562,3 +616,138 @@ def reset_demo() -> dict[str, str]:
     db.reset()
     memory.reset_local_memories()
     return {"status": "reset"}
+
+
+@app.get("/api/state")
+def dashboard_state() -> dict[str, Any]:
+    """Return full consolidated state for the web dashboard in one request."""
+    return {
+        "health": health(),
+        "groq": groq_client.get_groq_status(),
+        "metrics": metrics(),
+        "history": history(500),
+        "forecasts": forecasts(),
+        "incidents": incidents(),
+        "deployments": deployments(100),
+        "memories": memory_log(),
+        "policies": policies(),
+        "agents": [profile["agent_id"] for profile in simulator.PROFILES],
+    }
+
+
+@app.put("/api/guardrails")
+def update_guardrails(update: GuardrailsUpdate) -> dict[str, Any]:
+    for project, limit in update.budgets.items():
+        if limit <= 0:
+            raise HTTPException(status_code=422, detail=f"Budget for {project} must be positive")
+        gatekeeper.set_budget(project, float(limit))
+    gatekeeper.set_max_loop_steps(update.max_steps)
+    return {"status": "updated", "state": dashboard_state()}
+
+
+def _run_simulated_requests(requests_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    excluded = {"project", "agent_id", "trace_id", "deploy_version", "deploy_sha",
+                "provider", "users", "user", "input_tokens", "output_tokens"}
+    results: list[dict[str, Any]] = []
+    latest_alert: dict[str, Any] | None = None
+    for req in requests_list:
+        payload = {k: v for k, v in req.items() if k not in excluded}
+        users = req.get("users", ["simulator"])
+        status_code, _, headers, decision = _evaluate_and_record_chat(
+            payload,
+            project=str(req["project"]),
+            agent_id=str(req["agent_id"]),
+            trace_id=str(req["trace_id"]),
+            user_id=str(users[0] if users else "simulator"),
+            deploy_sha=str(req.get("deploy_sha", req.get("deploy_version", ""))),
+            deploy_version=str(req.get("deploy_version", req.get("deploy_sha", "unknown"))),
+            background_tasks=None,
+        )
+        if decision.get("alert"):
+            latest_alert = decision.get("record")
+        results.append({
+            "status_code": status_code,
+            "guardian_status": headers.get("x-guardian-status", decision.get("status", "UNKNOWN")),
+            "model": headers.get("x-guardian-model", ""),
+        })
+    if latest_alert is not None:
+        memory.investigate_incident(latest_alert, latest_alert.get("incident_id"))
+    return results
+
+
+@app.post("/api/simulate/learning_followup")
+def simulate_learning_followup(body: LearningFollowupRequest) -> dict[str, Any]:
+    incident = db.one("SELECT * FROM incidents WHERE id=?", (body.incident_id,))
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    try:
+        followup = simulator.learning_followup(incident, body.verification)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    db.insert_deployment(
+        followup["project"], followup["deploy_sha"], followup["commit_msg"], "simulator"
+    )
+    results = _run_simulated_requests([followup])
+    if results[0]["status_code"] != 200 or results[0]["guardian_status"] != "FLAGGED":
+        raise HTTPException(
+            status_code=422,
+            detail=f"Deployment {followup['deploy_sha']} returned {results[0]['guardian_status']} (HTTP {results[0]['status_code']}).",
+        )
+    return {"step": 2, "results": results, "state": dashboard_state()}
+
+
+@app.post("/api/simulate/{scenario}")
+def simulate_scenario(scenario: str) -> dict[str, Any]:
+    if scenario == "normal":
+        generated = simulator.generate_normal_requests(5)
+    elif scenario == "runaway_loop":
+        generated = simulator.generate_runaway_loop()
+    elif scenario == "bad_deploy":
+        generated = simulator.generate_bad_deploy()
+        first = generated[0]
+        db.insert_deployment(
+            first["project"],
+            first["deploy_sha"],
+            "Introduce expanded prompt context (simulated regression)",
+            "simulator",
+        )
+    elif scenario == "budget_burst":
+        generated = simulator.generate_budget_burst()
+    elif scenario == "policy_test":
+        generated = [simulator.generate_policy_test_request()]
+    elif scenario == "learning_curve":
+        first = simulator.generate_learning_curve_scenarios()[0]
+        db.insert_deployment(first["project"], first["deploy_sha"], first["commit_msg"], "simulator")
+        generated = [first]
+    else:
+        raise HTTPException(status_code=404, detail=f"Unknown scenario {scenario!r}")
+
+    results = _run_simulated_requests(generated)
+    if scenario == "learning_curve" and (
+        results[0]["status_code"] != 200 or results[0]["guardian_status"] != "FLAGGED"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Deployment {generated[0]['deploy_sha']} returned {results[0]['guardian_status']} (HTTP {results[0]['status_code']}).",
+        )
+    return {"scenario": scenario, "results": results, "state": dashboard_state()}
+
+
+@app.post("/api/incidents/{incident_id}/compare")
+def compare_incident(incident_id: str) -> dict[str, Any]:
+    incident = db.one("SELECT * FROM incidents WHERE id=?", (incident_id,))
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    record = dict(incident)
+    request_row = db.one("SELECT * FROM requests WHERE id=?", (incident["request_id"],))
+    if request_row:
+        record.update(dict(request_row))
+    stateless = groq_client.diagnose_without_memory(record)
+    advice = memory.investigate_incident(record, incident_id)
+    return {"stateless": stateless, "with_memory": advice, "state": dashboard_state()}
+
+
+@app.post("/api/groq/test")
+def test_groq_prompt(body: GroqTestRequest) -> dict[str, Any]:
+    result = groq_client.run_live_groq_prompt(body.prompt, body.project, body.agent_id)
+    return {"result": result, "state": dashboard_state()}

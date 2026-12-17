@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phylax · AI Usage &amp; Cost Guardian</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #040814;
+      --bg-glow: #0a1b42;
+      --surface: #0a1329;
+      --surface-alt: #0f1c3a;
+      --surface-elevated: #132347;
+      --rule: #1e3361;
+      --rule-bright: #2b4c8c;
+      --ink: #f1f6ff;
+      --muted: #9bb1db;
+      --cyan: #00caff;
+      --cyan-dim: rgba(0, 202, 255, 0.14);
+      --mint: #00e77f;
+      --mint-dim: rgba(0, 231, 127, 0.14);
+      --amber: #ffb524;
+      --amber-dim: rgba(255, 181, 36, 0.16);
+      --crimson: #ff3d68;
+      --crimson-dim: rgba(255, 61, 104, 0.16);
+      --purple: #9d6cff;
+      --radius-lg: 16px;
+      --radius-md: 11px;
+      --radius-sm: 7px;
+      --font-sans: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      background:
+        radial-gradient(ellipse 46% 34% at 86% -6%, rgba(0, 102, 255, 0.28), transparent 72%),
+        radial-gradient(ellipse 42% 38% at 14% 100%, rgba(0, 202, 255, 0.08), transparent 75%),
+        var(--bg-canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      color-scheme: dark;
+    }
+
+    :is(button, a, input, select, textarea, summary):focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Sidebar Rail */
+    .rail {
+      background: linear-gradient(175deg, #060f26 0%, #040a1a 100%);
+      border-right: 1px solid var(--rule);
+      padding: 20px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #243e73 transparent;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .brand svg { width: 38px; height: 42px; flex: none; filter: drop-shadow(0 0 10px rgba(0, 202, 255, 0.35)); }
+    .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; color: #fff; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+
+    .status-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .lamp {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+    .lamp.ok {
+      background: var(--mint);
+      box-shadow: 0 0 8px var(--mint);
+    }
+    .lamp.err {
+      background: var(--crimson);
+      box-shadow: 0 0 8px var(--crimson);
+    }
+    .status-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    .rail-section {
+      border-top: 1px solid var(--rule);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rail-heading {
+      font-size: 13px;
+      font-weight: 600;
+      color: #dbe8ff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0;
+    }
+
+    .control-field { display: flex; flex-direction: column; gap: 5px; }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .control-label strong {
+      font-family: var(--font-mono);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+    input[type="number"], input[type="text"], select, textarea {
+      width: 100%;
+      background: #060d20;
+      color: var(--ink);
+      border: 1px solid var(--rule-bright);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-bright);
+      background: var(--surface-alt);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 12px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-elevated); border-color: #4975c9; }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-block { width: 100%; justify-content: flex-start; }
+
+    .btn-primary {
+      background: linear-gradient(120deg, #009f5e, #008269);
+      border-color: #00d986;
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: linear-gradient(120deg, #00b56b, #00977a); border-color: #36f3a8; }
+
+    .btn-cyan {
+      background: linear-gradient(120deg, rgba(0, 140, 255, 0.2), rgba(0, 202, 255, 0.12));
+      border-color: #2383e8;
+      color: #dff4ff;
+    }
+    .btn-amber {
+      background: linear-gradient(120deg, rgba(255, 181, 36, 0.18), rgba(255, 130, 0, 0.08));
+      border-color: #d68b18;
+      color: #ffe2a4;
+    }
+    .btn-crimson {
+      background: linear-gradient(120deg, rgba(255, 61, 104, 0.2), rgba(204, 20, 62, 0.1));
+      border-color: #d92852;
+      color: #ffc5d2;
+    }
+    .btn-mint {
+      background: linear-gradient(120deg, rgba(0, 209, 178, 0.2), rgba(0, 168, 140, 0.1));
+      border-color: #00b7ac;
+      color: #9fffe9;
+    }
+
+    details.sub-panel {
+      background: rgba(10, 19, 41, 0.6);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+    details.sub-panel summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cfe0ff;
+      user-select: none;
+    }
+    details.sub-panel[open] summary { margin-bottom: 10px; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      padding: 22px 26px 42px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .hero-block { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .hero-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      background: rgba(0, 119, 255, 0.14);
+      border: 1px solid #1d4b94;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .hero-block h1 {
+      margin: 0;
+      font-size: clamp(20px, 2.2vw, 30px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      color: #fff;
+    }
+    .hero-sub {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--rule-bright);
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .pill.ok { border-color: rgba(0, 231, 127, 0.4); background: var(--mint-dim); color: #7dffbe; }
+    .pill.warn { border-color: rgba(255, 181, 36, 0.4); background: var(--amber-dim); color: #ffd47a; }
+    .pill.err { border-color: rgba(255, 61, 104, 0.45); background: var(--crimson-dim); color: #ff9eb4; }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stamp {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      padding: 7px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+    }
+    .mobile-rail-btn { display: none; }
+
+    /* Toast / Banner */
+    .banner {
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1px solid var(--rule-bright);
+      background: var(--surface-alt);
+    }
+    .banner.ok { border-color: #00b872; background: rgba(0, 82, 54, 0.45); color: #c7ffe6; }
+    .banner.err { border-color: #d92852; background: rgba(112, 16, 40, 0.5); color: #ffd6df; }
+    .banner.warn { border-color: #d98d16; background: rgba(98, 55, 6, 0.5); color: #ffe7bd; }
+    .banner[hidden] { display: none; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .kpi {
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      border: 1px solid var(--rule);
+      background: linear-gradient(145deg, var(--kpi-bg, #0d1c42), #070f24 72%);
+      position: relative;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .kpi.blue { --kpi-bg: #082864; border-color: #0c78d1; }
+    .kpi.teal { --kpi-bg: #043734; border-color: #009c88; }
+    .kpi.purple { --kpi-bg: #20154d; border-color: #7947e6; }
+    .kpi.amber { --kpi-bg: #472506; border-color: #d98a18; }
+    .kpi-title { font-size: 13px; font-weight: 600; color: #d7e5ff; }
+    .kpi-value {
+      font-size: clamp(24px, 2.3vw, 34px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.025em;
+      margin: 6px 0 3px;
+      color: #fff;
+      line-height: 1.15;
+    }
+    .kpi.amber .kpi-value { color: #ffd257; font-size: clamp(20px, 1.85vw, 27px); }
+    .kpi-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .kpi-rate { font-family: var(--font-mono); font-weight: 600; color: var(--mint); }
+
+    /* Panels */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-activity {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+    .panel {
+      background: linear-gradient(195deg, #0b1939 0%, #071026 70%);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel.investigation {
+      border-color: #c98614;
+      background: linear-gradient(170deg, #351d06 0%, #1d0e0a 56%, #110b12 100%);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: #f6f9ff;
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: #9ec0ff;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .link-btn:hover { color: var(--cyan); }
+
+    /* Bar charts */
+    .bars { display: flex; flex-direction: column; gap: 11px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+    }
+    .bar-name {
+      text-align: right;
+      font-size: 12.5px;
+      color: #dbe7ff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-track {
+      height: 26px;
+      background: rgba(17, 36, 77, 0.55);
+      border: 1px solid #1d3566;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      padding-right: 8px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px 0 0 4px;
+      background: linear-gradient(90deg, #0082ff, #00d4f7);
+      min-width: 2px;
+      transition: width 0.25s ease;
+    }
+    .bar-row:nth-child(2) .bar-fill { background: linear-gradient(90deg, #2ca8ff, #00d4fc); }
+    .bar-row:nth-child(3) .bar-fill { background: linear-gradient(90deg, #682dff, #c840ff); }
+    .agent-bars .bar-row:nth-child(1) .bar-fill { background: linear-gradient(90deg, #00b8ba, #00dfcd); }
+    .agent-bars .bar-row:nth-child(2) .bar-fill { background: linear-gradient(90deg, #37dca8, #00ee8b); }
+    .agent-bars .bar-row:nth-child(3) .bar-fill { background: linear-gradient(90deg, #245dff, #a500ff); }
+    .bar-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
+      margin-left: 8px;
+      white-space: nowrap;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow: auto;
+      max-height: 290px;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      scrollbar-width: thin;
+      scrollbar-color: #29467e transparent;
+    }
+    .table-wrap.tall { max-height: 420px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: #122349;
+      color: #c7d8ff;
+      font-weight: 600;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--rule-bright);
+      white-space: nowrap;
+      z-index: 1;
+    }
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(30, 51, 97, 0.55);
+      color: #eaf1ff;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: 0; }
+    .mono { font-family: var(--font-mono); font-size: 12px; }
+    .empty-cell { text-align: center; padding: 28px 12px; color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge.ALLOWED, .badge.VERIFIED, .badge.NORMAL { background: #00e77f; color: #03331e; }
+    .badge.BLOCKED, .badge.BLOCK { background: #cc143e; color: #fff; }
+    .badge.DOWNGRADED, .badge.DOWNGRADE { background: #ffd342; color: #241403; }
+    .badge.FLAGGED, .badge.OPEN { background: #ffb524; color: #261402; }
+    .badge.DISMISSED { background: #33466d; color: #d8e5ff; }
+
+    /* Investigation & Review Box */
+    .alert-box {
+      background: linear-gradient(110deg, rgba(171, 24, 46, 0.78), rgba(144, 33, 20, 0.72));
+      border: 1px solid rgba(255, 119, 131, 0.45);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      font-size: 13px;
+      color: #ffecef;
+    }
+    .finding-block {
+      background: rgba(8, 13, 28, 0.55);
+      border: 1px solid rgba(255, 181, 36, 0.25);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      font-size: 12.5px;
+      color: #f6ede8;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .finding-block strong { display: block; margin-bottom: 3px; color: #ffd98a; font-size: 12px; }
+    .form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Comparison cards */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .compare-card {
+      background: #071024;
+      border: 1px solid var(--rule-bright);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 12.5px;
+    }
+    .compare-card h4 { margin: 0 0 8px; font-size: 13px; color: #fff; }
+    .compare-card pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #cfe0ff;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.04); }
+    .tab-btn.active {
+      background: var(--surface-elevated);
+      border-color: var(--rule-bright);
+      color: var(--cyan);
+    }
+    .tab-pane[hidden] { display: none; }
+
+    .incident-card {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      background: #071127;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .incident-list { display: flex; flex-direction: column; gap: 10px; }
+
+    @media (max-width: 1080px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .grid-activity, .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 860px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .rail {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: min(320px, 88vw);
+        z-index: 40;
+        transform: translateX(-105%);
+        transition: transform 0.2s ease;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
+      }
+      .rail.open { transform: translateX(0); }
+      .mobile-rail-btn { display: inline-flex; }
+      .workspace { padding: 16px 14px 32px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" id="rail" aria-label="Guardian controls">
+      <div class="brand">
+        <svg viewBox="0 0 100 112" aria-hidden="true">
+          <defs>
+            <linearGradient id="edge" x2=".8" y2=".8"><stop stop-color="#00fbff"/><stop offset=".55" stop-color="#0087ff"/><stop offset="1" stop-color="#263bff"/></linearGradient>
+            <linearGradient id="cyan" x2="0" y2="1"><stop stop-color="#75ffff"/><stop offset=".45" stop-color="#02d8ff"/><stop offset="1" stop-color="#1262ff"/></linearGradient>
+            <linearGradient id="face" x2=".75" y2="1"><stop stop-color="#008cf7"/><stop offset=".45" stop-color="#003990"/><stop offset="1" stop-color="#00083c"/></linearGradient>
+          </defs>
+          <path d="M50 6Q30 18 8 21v28q0 35 42 56 42-21 42-56V21Q70 18 50 6Z" fill="url(#face)" stroke="url(#edge)" stroke-width="7" stroke-linejoin="round"/>
+          <path d="M73 34A26 26 0 1 0 75 56H52" stroke="url(#cyan)" stroke-width="10" fill="none"/>
+        </svg>
+        <div>
+          <div class="brand-title">Phylax Guardian</div>
+          <div class="brand-sub">AI Security &amp; Cost Control</div>
+        </div>
+      </div>
+
+      <div class="status-card" id="hindsight-card">
+        <div class="status-row">
+          <span class="lamp" id="hindsight-lamp"></span>
+          <span id="hindsight-label">Checking Hindsight Cloud…</span>
+        </div>
+        <div class="status-meta" id="hindsight-meta">Bank: cost-guardian-ops</div>
+      </div>
+
+      <section class="rail-section">
+        <h2 class="rail-heading">Budget &amp; Loop Guardrails</h2>
+        <div class="control-field">
+          <label class="control-label" for="support-budget-range">
+            <span>Support-Bot budget</span>
+            <strong id="support-budget-val">$5.00</strong>
+          </label>
+          <input id="support-budget-range" type="range" min="0.1" max="15" step="0.1" value="5" />
+        </div>
+        <div class="control-field">
+          <label class="control-label" for="max-steps-range">
+            <span>Max loop steps</span>
+            <strong id="max-steps-val">4</strong>
+          </label>
+          <input id="max-steps-range" type="range" min="1" max="15" step="1" value="4" />
+        </div>
+        <details class="sub-panel">
+          <summary>All project budgets</summary>
+          <div id="all-budgets-fields" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </details>
+        <button class="btn btn-cyan btn-block" id="save-guardrails-btn" type="button">Save guardrails</button>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="rail-heading">Simulation Controls</h2>
+        <button class="btn btn-cyan btn-block" data-sim="normal" type="button">Send Normal Traffic</button>
+        <button class="btn btn-amber btn-block" data-sim="runaway_loop" type="button">Simulate Runaway Agent Loop</button>
+        <button class="btn btn-crimson btn-block" data-sim="bad_deploy" type="button">Simulate Bad Code Deploy</button>
+        <button class="btn btn-mint btn-block" data-sim="learning_curve" id="learning-btn" type="button">2-step learning curve</button>
+        <details class="sub-panel">
+          <summary>More simulations</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button class="btn btn-block" data-sim="budget_burst" type="button">Simulate Budget Burst</button>
+            <button class="btn btn-block" data-sim="policy_test" type="button">Test Refund-Agent Policy</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="rail-section">
+        <label class="toggle-row" for="auto-refresh-toggle">
+          <span>Auto-refresh (5s)</span>
+          <input id="auto-refresh-toggle" type="checkbox" />
+        </label>
+        <button class="btn btn-block" id="reset-demo-btn" type="button">Reset demo</button>
+      </section>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="hero-block">
+          <div class="hero-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 48 48">
+              <path d="M2 24h3m4-5v10m6-16v22m8-30v38m8-30v22m6-16v10m5-5h4" fill="none" stroke="#00e1ff" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <h1>Intelligent AI Usage &amp; Cost Guardian</h1>
+            <div class="hero-sub">
+              <span>Memory-Driven FinOps &amp; DevOps Cost Agent</span>
+              <span class="pill" id="proxy-pill">Proxy Online</span>
+              <span class="pill" id="groq-pill">Groq</span>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn mobile-rail-btn" id="toggle-rail-btn" type="button">Controls</button>
+          <button class="btn" id="refresh-btn" type="button">Refresh</button>
+          <a class="btn" href="/docs" style="text-decoration:none;">API Docs</a>
+          <span class="stamp" id="last-updated">Updating…</span>
+        </div>
+      </header>
+
+      <div class="banner" id="status-banner" hidden>
+        <span id="status-banner-text"></span>
+        <button class="link-btn" id="dismiss-banner-btn" type="button">Close</button>
+      </div>
+
+      <section class="kpi-grid" aria-label="Key metrics">
+        <article class="kpi blue">
+          <div class="kpi-title">Total Spent</div>
+          <div class="kpi-value" id="kpi-spent">$0.00</div>
+          <div class="kpi-meta"><span class="kpi-rate" id="kpi-spent-rate">0.0%</span><span>of project budgets</span></div>
+        </article>
+        <article class="kpi teal">
+          <div class="kpi-title">Money Saved</div>
+          <div class="kpi-value" id="kpi-saved">$0.00</div>
+          <div class="kpi-meta"><span class="kpi-rate" id="kpi-saved-rate">0.0%</span><span>of potential spend</span></div>
+        </article>
+        <article class="kpi purple">
+          <div class="kpi-title">Blocked Requests</div>
+          <div class="kpi-value" id="kpi-blocked">0</div>
+          <div class="kpi-meta"><span class="kpi-rate" id="kpi-blocked-rate">0.0%</span><span id="kpi-requests-count">of 0 requests</span></div>
+        </article>
+        <article class="kpi amber">
+          <div class="kpi-title">Forecasted Spend</div>
+          <div class="kpi-value" id="kpi-forecast">Safe</div>
+          <div class="kpi-meta"><span>Support-Bot time left</span></div>
+        </article>
+      </section>
+
+      <section class="grid-2" aria-label="Spend breakdown">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Spend by Project</h2>
+            <button class="link-btn" id="toggle-project-details" type="button">View details</button>
+          </div>
+          <div class="bars" id="project-bars"></div>
+          <div class="table-wrap" id="project-details-wrap" hidden>
+            <table>
+              <thead><tr><th>Project</th><th>Requests</th><th>Spend</th><th>Budget</th></tr></thead>
+              <tbody id="project-details-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Spend by AI Agent</h2>
+            <button class="link-btn" id="toggle-agent-details" type="button">View details</button>
+          </div>
+          <div class="bars agent-bars" id="agent-bars"></div>
+          <div class="table-wrap" id="agent-details-wrap" hidden>
+            <table>
+              <thead><tr><th>AI Agent</th><th>Requests</th><th>Spend</th><th>Policy</th></tr></thead>
+              <tbody id="agent-details-body"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid-activity" aria-label="Live activity and incident investigation">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Live Request Feed</h2>
+            <span class="pill ok" id="feed-mode-pill">Mock Upstream</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Provider</th><th>Agent</th><th>Deploy</th><th>Tokens</th><th>Cost</th><th>Status</th></tr>
+              </thead>
+              <tbody id="feed-body">
+                <tr><td colspan="6" class="empty-cell">Loading requests…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel investigation" id="investigation-panel">
+          <div class="panel-head">
+            <h2>Hindsight Incident Investigation</h2>
+            <span class="pill warn" id="investigation-source">Ready</span>
+          </div>
+          <div id="investigation-content"></div>
+        </article>
+      </section>
+
+      <section class="panel" aria-label="Operational tables and tools">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="incidents" type="button">Incidents</button>
+          <button class="tab-btn" data-tab="deployments" type="button">Deployments</button>
+          <button class="tab-btn" data-tab="memory" type="button">Hindsight Memory</button>
+          <button class="tab-btn" data-tab="forecasts" type="button">Forecasts &amp; Policies</button>
+          <button class="tab-btn" data-tab="groq" type="button">Live Groq Test</button>
+          <button class="tab-btn" data-tab="telemetry" type="button">Telemetry Ledger</button>
+        </div>
+
+        <div class="tab-pane" id="tab-incidents"></div>
+        <div class="tab-pane" id="tab-deployments" hidden></div>
+        <div class="tab-pane" id="tab-memory" hidden></div>
+        <div class="tab-pane" id="tab-forecasts" hidden></div>
+        <div class="tab-pane" id="tab-groq" hidden>
+          <form id="groq-test-form" style="display:flex;flex-direction:column;gap:10px;max-width:720px;">
+            <div class="grid-2">
+              <div class="control-field">
+                <label class="control-label" for="groq-project"><span>Project</span></label>
+                <select id="groq-project"></select>
+              </div>
+              <div class="control-field">
+                <label class="control-label" for="groq-agent"><span>Agent ID</span></label>
+                <input id="groq-agent" type="text" value="groq-test-agent" />
+              </div>
+            </div>
+            <div class="control-field">
+              <label class="control-label" for="groq-prompt"><span>Prompt</span></label>
+              <textarea id="groq-prompt">Estimate the cost of a support-agent retry storm.</textarea>
+            </div>
+            <div>
+              <button class="btn btn-primary" type="submit" id="groq-submit-btn">Send live Groq prompt</button>
+            </div>
+          </form>
+          <div id="groq-result" style="margin-top:12px;"></div>
+        </div>
+        <div class="tab-pane" id="tab-telemetry" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      data: null,
+      busy: false,
+      activeTab: "incidents",
+      compareResult: null,
+      autoTimer: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[ch]));
+    }
+
+    function money(val) {
+      const num = Number(val || 0);
+      if (num > 0 && num < 0.01) return "$" + num.toFixed(4);
+      return "$" + num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function pct(part, total) {
+      if (!total) return "0.0%";
+      return ((part / total) * 100).toFixed(1) + "%";
+    }
+
+    function showBanner(text, kind = "ok") {
+      const banner = $("status-banner");
+      banner.className = "banner " + kind;
+      $("status-banner-text").textContent = text;
+      banner.hidden = false;
+    }
+
+    function setBusy(flag) {
+      state.busy = flag;
+      document.querySelectorAll("button[data-sim], #save-guardrails-btn, #reset-demo-btn, #groq-submit-btn").forEach((btn) => {
+        btn.disabled = flag;
+      });
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch {}
+      if (!res.ok) {
+        const detail = json && (json.detail || json.error?.message || json.error) || text || res.statusText;
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      return json;
+    }
+
+    async function loadState() {
+      try {
+        const data = await apiFetch("/api/state");
+        state.data = data;
+        render();
+      } catch (err) {
+        showBanner("Failed to load Guardian state: " + err.message, "err");
+      }
+    }
+
+    function isLearningStart(inc) {
+      if (!inc) return false;
+      const trace = String(inc.trace_id || "");
+      const idx = trace.indexOf("_");
+      if (idx === -1) return false;
+      const prefix = trace.slice(0, idx);
+      const runId = trace.slice(idx + 1);
+      return (
+        prefix === "learn-v24" &&
+        runId.length === 32 &&
+        inc.project === "Support-Bot" &&
+        inc.agent_id === "refund-agent" &&
+        inc.deploy_sha === "a4f91e" &&
+        inc.incident_type === "deployment_cost_spike"
+      );
+    }
+
+    function render() {
+      const d = state.data;
+      if (!d) return;
+
+      const mem = d.health?.memory || {};
+      const groq = d.groq || {};
+      const budgets = d.policies?.budgets || {};
+      const maxSteps = Number(d.policies?.max_steps || 4);
+      const history = d.history || [];
+      const incidents = d.incidents || [];
+
+      $("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
+
+      const lamp = $("hindsight-lamp");
+      lamp.className = "lamp " + (mem.connected ? "ok" : "err");
+      $("hindsight-label").textContent = mem.label || (mem.connected ? "Hindsight Cloud connected" : "Hindsight disconnected");
+      $("hindsight-meta").textContent = "Bank: cost-guardian-ops · " + (mem.base_url || "offline") + (mem.last_error ? " (" + mem.last_error + ")" : "");
+
+      const groqPill = $("groq-pill");
+      groqPill.className = "pill " + (groq.connected ? "ok" : "warn");
+      groqPill.textContent = groq.label || "Groq";
+
+      $("feed-mode-pill").textContent = d.health?.mock_upstream ? "Mock Upstream" : "Live Upstream";
+
+      // Rail controls
+      const supportBudget = Number(budgets["Support-Bot"] ?? 5);
+      $("support-budget-range").value = supportBudget;
+      $("support-budget-val").textContent = "$" + supportBudget.toFixed(2);
+      $("max-steps-range").value = maxSteps;
+      $("max-steps-val").textContent = String(maxSteps);
+
+      $("all-budgets-fields").innerHTML = Object.entries(budgets).map(([name, val]) => `
+        <div class="control-field">
+          <label class="control-label"><span>${esc(name)} ($)</span></label>
+          <input type="number" min="0.1" step="0.5" data-budget-project="${esc(name)}" value="${Number(val).toFixed(2)}" />
+        </div>
+      `).join("");
+
+      const groqSelect = $("groq-project");
+      const currentProj = groqSelect.value;
+      groqSelect.innerHTML = Object.keys(budgets).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      if (currentProj && budgets[currentProj] !== undefined) groqSelect.value = currentProj;
+
+      // KPIs
+      const m = d.metrics || {};
+      const spent = Number(m.total_spent_usd || 0);
+      const saved = Number(m.total_saved_usd || 0);
+      const blocked = Number(m.blocked_count || 0);
+      const totalReq = Number(m.total_requests || 0);
+      const totalBudget = Object.values(budgets).reduce((a, b) => a + Number(b || 0), 0);
+
+      $("kpi-spent").textContent = money(spent);
+      $("kpi-spent-rate").textContent = totalBudget ? pct(spent, totalBudget) : "—";
+      $("kpi-saved").textContent = money(saved);
+      $("kpi-saved-rate").textContent = pct(saved, spent + saved);
+      $("kpi-blocked").textContent = blocked.toLocaleString();
+      $("kpi-blocked-rate").textContent = pct(blocked, totalReq);
+      $("kpi-requests-count").textContent = `of ${totalReq.toLocaleString()} requests`;
+
+      const hrs = String(d.forecasts?.["Support-Bot"]?.hours_until_exhausted ?? "Safe");
+      $("kpi-forecast").textContent = hrs.startsWith("Safe") ? "Safe" : hrs.includes("EXHAUSTED") ? "Exhausted" : hrs + " left";
+
+      renderBars(history, budgets, d.agents || [], d.policies?.policies || {});
+      renderFeed(history);
+      renderInvestigation(incidents, d.policies?.policies || {});
+      renderTabs(d);
+    }
+
+    function renderBars(history, budgets, agents, policies) {
+      const projTotals = {};
+      const projCounts = {};
+      Object.keys(budgets).forEach((k) => { projTotals[k] = 0; projCounts[k] = 0; });
+
+      const agentTotals = {};
+      const agentCounts = {};
+      agents.forEach((a) => { agentTotals[a] = 0; agentCounts[a] = 0; });
+
+      for (const row of history) {
+        const p = row.project || "Unknown";
+        const a = row.agent_id || "Unknown";
+        const cost = Number(row.final_cost_usd || 0);
+        projTotals[p] = (projTotals[p] || 0) + cost;
+        projCounts[p] = (projCounts[p] || 0) + 1;
+        agentTotals[a] = (agentTotals[a] || 0) + cost;
+        agentCounts[a] = (agentCounts[a] || 0) + 1;
+      }
+
+      const projRanked = Object.entries(projTotals).sort((a, b) => b[1] - a[1]);
+      const projPeak = Math.max(...projRanked.map((x) => x[1]), 0.0001);
+      $("project-bars").innerHTML = projRanked.slice(0, 4).map(([name, val]) => `
+        <div class="bar-row">
+          <span class="bar-name" title="${esc(name)}">${esc(name)}</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${Math.max(val > 0 ? 3 : 0, (val / projPeak) * 85)}%"></div>
+            <span class="bar-val">${money(val)}</span>
+          </div>
+        </div>
+      `).join("");
+      $("project-details-body").innerHTML = projRanked.map(([name, val]) => `
+        <tr>
+          <td>${esc(name)}</td>
+          <td class="mono">${projCounts[name] || 0}</td>
+          <td class="mono">${money(val)}</td>
+          <td class="mono">${money(budgets[name] || 0)}</td>
+        </tr>
+      `).join("");
+
+      const agentRanked = Object.entries(agentTotals).sort((a, b) => b[1] - a[1]);
+      const agentPeak = Math.max(...agentRanked.map((x) => x[1]), 0.0001);
+      $("agent-bars").innerHTML = agentRanked.slice(0, 4).map(([name, val]) => `
+        <div class="bar-row">
+          <span class="bar-name" title="${esc(name)}">${esc(name)}</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${Math.max(val > 0 ? 3 : 0, (val / agentPeak) * 85)}%"></div>
+            <span class="bar-val">${money(val)}</span>
+          </div>
+        </div>
+      `).join("");
+      $("agent-details-body").innerHTML = agentRanked.map(([name, val]) => `
+        <tr>
+          <td>${esc(name)}</td>
+          <td class="mono">${agentCounts[name] || 0}</td>
+          <td class="mono">${money(val)}</td>
+          <td><span class="badge ${esc(policies[name] || "NORMAL")}">${esc(policies[name] || "NORMAL")}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    function renderFeed(history) {
+      if (!history.length) {
+        $("feed-body").innerHTML = '<tr><td colspan="6" class="empty-cell">Send normal traffic or run a simulation to see live requests.</td></tr>';
+        return;
+      }
+      $("feed-body").innerHTML = history.slice(0, 15).map((r) => `
+        <tr>
+          <td>${esc(r.provider)}</td>
+          <td class="mono">${esc(r.agent_id)}</td>
+          <td class="mono">${esc(r.deploy_sha || r.deploy_version || "—")}</td>
+          <td class="mono">${Number(r.tokens || 0).toLocaleString()}</td>
+          <td class="mono" title="${esc(r.final_model)}">${money(r.final_cost_usd)}</td>
+          <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    function renderInvestigation(incidents, policies) {
+      const pending = incidents.find((i) => i.status === "OPEN" && isLearningStart(i));
+      const latest = pending || incidents.find((i) => i.status === "OPEN") || incidents[0] || null;
+      $("learning-btn").disabled = Boolean(pending) || state.busy;
+
+      if (!latest) {
+        $("investigation-source").className = "pill ok";
+        $("investigation-source").textContent = "All Clear";
+        $("investigation-content").innerHTML = `
+          <div style="padding:26px 10px;text-align:center;color:#ffe6ba;">
+            <strong style="display:block;font-size:15px;color:#fff;margin-bottom:6px;">No open incidents</strong>
+            Run a simulation from the left rail to inspect Hindsight Cloud recall, Groq diagnosis, and policy verification.
+          </div>
+        `;
+        return;
+      }
+
+      const src = latest.memory_source || "Pending";
+      $("investigation-source").className = "pill " + (src.includes("Hindsight") ? "ok" : "warn");
+      $("investigation-source").textContent = src;
+
+      const defaultNote = latest.recommended_fix || (pending
+        ? "Disable full_history_enabled in support_prompt.py and limit the refund agent's conversation history to the most recent messages."
+        : "");
+      const currentPolicy = policies[latest.agent_id] || (latest.incident_type === "deployment_cost_spike" ? "BLOCK" : "DOWNGRADE");
+      const policyOptions = pending ? ["NORMAL", "DOWNGRADE"] : ["BLOCK", "DOWNGRADE", "NORMAL"];
+      const selectedPolicy = policyOptions.includes(currentPolicy) ? currentPolicy : policyOptions[0];
+
+      let html = `
+        <div class="alert-box">
+          <strong>${pending ? "Step 1 of 2 · " : ""}${esc(latest.incident_type)}</strong> · ${esc(latest.agent_id)} (${esc(latest.project)})<br/>
+          <span>${esc(latest.reason)}</span>
+        </div>
+        <div class="finding-block">
+          <strong>Recalled Memory (Hindsight Bank: cost-guardian-ops)</strong>
+          ${esc(latest.recalled_memory || "Waiting for investigation…")}
+        </div>
+        <div class="finding-block">
+          <strong>Recommended Fix</strong>
+          ${esc(latest.recommended_fix || "Review the incident and verify a mitigation.")}
+        </div>
+      `;
+
+      if (latest.status === "OPEN") {
+        html += `
+          <div class="control-field">
+            <label class="control-label" for="verify-note"><span>Verified resolution note</span></label>
+            <textarea id="verify-note">${esc(defaultNote)}</textarea>
+          </div>
+          <div class="control-field">
+            <label class="control-label" for="verify-policy"><span>Enforcement policy</span></label>
+            <select id="verify-policy">
+              ${policyOptions.map((p) => `<option value="${p}" ${p === selectedPolicy ? "selected" : ""}>${p}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" id="verify-submit-btn" type="button">Verify Fix &amp; Retain in Hindsight</button>
+            <button class="btn" id="compare-groq-btn" type="button">Compare Groq vs Hindsight</button>
+            <button class="btn" id="dismiss-incident-btn" type="button">Dismiss</button>
+          </div>
+        `;
+      } else {
+        html += `
+          <div class="form-actions">
+            <span class="badge ${esc(latest.status)}">${esc(latest.status)}</span>
+            <button class="btn" id="compare-groq-btn" type="button">Compare Groq vs Hindsight</button>
+          </div>
+        `;
+      }
+
+      if (state.compareResult && state.compareResult.incidentId === latest.id) {
+        const cmp = state.compareResult;
+        html += `
+          <div class="compare-grid">
+            <div class="compare-card">
+              <h4>Stateless Groq (No Memory)</h4>
+              <pre>${esc(JSON.stringify(cmp.stateless, null, 2))}</pre>
+            </div>
+            <div class="compare-card">
+              <h4>Guardian (Groq + Hindsight Cloud)</h4>
+              <pre>${esc(JSON.stringify(cmp.with_memory?.groq_diagnosis || cmp.with_memory, null, 2))}</pre>
+            </div>
+          </div>
+        `;
+      }
+
+      $("investigation-content").innerHTML = html;
+
+      const verifyBtn = $("verify-submit-btn");
+      if (verifyBtn) {
+        verifyBtn.addEventListener("click", () => handleVerify(latest, Boolean(pending)));
+      }
+      const dismissBtn = $("dismiss-incident-btn");
+      if (dismissBtn) {
+        dismissBtn.addEventListener("click", () => handleDismiss(latest.id));
+      }
+      const compareBtn = $("compare-groq-btn");
+      if (compareBtn) {
+        compareBtn.addEventListener("click", () => handleCompare(latest.id));
+      }
+    }
+
+    function renderTabs(d) {
+      const incidents = d.incidents || [];
+      $("tab-incidents").innerHTML = incidents.length
+        ? `<div class="incident-list">${incidents.map((i) => `
+            <div class="incident-card">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+                <strong>${esc(i.incident_type)} · <span class="mono">${esc(i.agent_id)}</span> (${esc(i.project)})</strong>
+                <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
+              </div>
+              <div style="color:var(--muted);font-size:12.5px;">${esc(i.reason)}</div>
+              <div class="mono" style="font-size:11.5px;color:#a9c2ef;">
+                Deploy: ${esc(i.deploy_sha || "—")} · Memory: ${esc(i.memory_source || "Pending")} · Created: ${esc(i.created_at)}
+              </div>
+            </div>
+          `).join("")}</div>`
+        : '<div class="empty-cell">No incidents have been raised yet.</div>';
+
+      const deps = d.deployments || [];
+      $("tab-deployments").innerHTML = deps.length
+        ? `<div class="table-wrap tall"><table>
+            <thead><tr><th>Created</th><th>Project</th><th>Deploy SHA</th><th>Author</th><th>Commit</th><th>Requests</th><th>Spend</th></tr></thead>
+            <tbody>${deps.map((dep) => `
+              <tr>
+                <td class="mono">${esc(dep.created_at)}</td>
+                <td>${esc(dep.project)}</td>
+                <td class="mono">${esc(dep.deploy_sha)}</td>
+                <td>${esc(dep.author || "—")}</td>
+                <td>${esc(dep.commit_message || "—")}</td>
+                <td class="mono">${Number(dep.request_count || 0)}</td>
+                <td class="mono">${money(dep.spend_after_deploy)}</td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>`
+        : '<div class="empty-cell">Deployment SHAs appear here after CI/CD webhooks or deploy simulations run.</div>';
+
+      const mems = d.memories || [];
+      $("tab-memory").innerHTML = mems.length
+        ? `<div class="table-wrap tall"><table>
+            <thead><tr><th>Source</th><th>Incident Type</th><th>Agent</th><th>Policy</th><th>Summary &amp; Fix</th></tr></thead>
+            <tbody>${mems.map((m) => `
+              <tr>
+                <td><span class="pill ${String(m.source || "").includes("Hindsight") ? "ok" : ""}">${esc(m.source || "Local")}</span></td>
+                <td class="mono">${esc(m.incident_type)}</td>
+                <td class="mono">${esc(m.agent_id)}</td>
+                <td><span class="badge ${esc(m.applied_policy || m.suggested_policy || "NORMAL")}">${esc(m.applied_policy || m.suggested_policy || "—")}</span></td>
+                <td style="white-space:normal;min-width:260px;">${esc(m.summary)}<br/><small style="color:var(--muted);">Fix: ${esc(m.recommended_fix)}</small></td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>`
+        : '<div class="empty-cell">No verified memories stored yet.</div>';
+
+      const forecasts = Object.values(d.forecasts || {});
+      const policies = d.policies?.policies || {};
+      $("tab-forecasts").innerHTML = `
+        <div class="grid-2">
+          <div>
+            <h3 style="margin:0 0 8px;font-size:14px;">Project Spend Forecasts</h3>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Project</th><th>Spent</th><th>Budget</th><th>Burn/hr</th><th>Remaining</th></tr></thead>
+              <tbody>${forecasts.map((f) => `
+                <tr>
+                  <td>${esc(f.project)}</td>
+                  <td class="mono">${money(f.spent_usd)}</td>
+                  <td class="mono">${money(f.budget_usd)}</td>
+                  <td class="mono">${money(f.burn_rate_per_hour_usd)}</td>
+                  <td class="mono">${esc(f.hours_until_exhausted)}</td>
+                </tr>
+              `).join("")}</tbody>
+            </table></div>
+          </div>
+          <div>
+            <h3 style="margin:0 0 8px;font-size:14px;">Active Agent Policies</h3>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Agent</th><th>Mode</th><th>Change</th></tr></thead>
+              <tbody>${(d.agents || []).map((ag) => {
+                const mode = policies[ag] || "NORMAL";
+                return `<tr>
+                  <td class="mono">${esc(ag)}</td>
+                  <td><span class="badge ${esc(mode)}">${esc(mode)}</span></td>
+                  <td>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','NORMAL')">NORMAL</button>
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','DOWNGRADE')">DOWNGRADE</button>
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','BLOCK')">BLOCK</button>
+                    </div>
+                  </td>
+                </tr>`;
+              }).join("")}</tbody>
+            </table></div>
+          </div>
+        </div>
+      `;
+
+      const hist = d.history || [];
+      $("tab-telemetry").innerHTML = hist.length
+        ? `<div class="table-wrap tall"><table>
+            <thead><tr><th>Time</th><th>Project</th><th>Agent</th><th>Trace</th><th>Model</th><th>Tokens</th><th>Final Cost</th><th>Saved</th><th>Status</th></tr></thead>
+            <tbody>${hist.slice(0, 100).map((r) => `
+              <tr>
+                <td class="mono">${esc(r.created_at)}</td>
+                <td>${esc(r.project)}</td>
+                <td class="mono">${esc(r.agent_id)}</td>
+                <td class="mono">${esc(r.trace_id)}</td>
+                <td class="mono">${esc(r.final_model)}</td>
+                <td class="mono">${Number(r.tokens || 0).toLocaleString()}</td>
+                <td class="mono">${money(r.final_cost_usd)}</td>
+                <td class="mono">${money(r.saved_usd)}</td>
+                <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
+              </tr>
+            `).join("")}</tbody>
+          </table></div>`
+        : '<div class="empty-cell">No telemetry logged yet.</div>';
+    }
+
+    async function setAgentPolicy(agentId, mode) {
+      try {
+        setBusy(true);
+        await apiFetch(`/api/policies/${encodeURIComponent(agentId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ mode }),
+        });
+        showBanner(`Policy for ${agentId} set to ${mode}.`, "ok");
+        await loadState();
+      } catch (err) {
+        showBanner("Policy update failed: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+    window.setAgentPolicy = setAgentPolicy;
+
+    async function handleVerify(incident, isLearning) {
+      const note = ($("verify-note")?.value || "").trim();
+      const policy = $("verify-policy")?.value || "DOWNGRADE";
+      if (isLearning && !note) {
+        showBanner("Enter a verified resolution note before retaining in Hindsight Cloud.", "warn");
+        return;
+      }
+      try {
+        setBusy(true);
+        const res = await apiFetch(`/api/incidents/${encodeURIComponent(incident.id)}/verify`, {
+          method: "POST",
+          body: JSON.stringify({ policy, fix_note: note, require_cloud: isLearning }),
+        });
+        if (isLearning) {
+          showBanner("Step 1 verified & retained in Hindsight Cloud. Launching Step 2 regression (b7d2c1)…", "ok");
+          const follow = await apiFetch("/api/simulate/learning_followup", {
+            method: "POST",
+            body: JSON.stringify({ incident_id: incident.id, verification: res }),
+          });
+          state.data = follow.state;
+          render();
+          showBanner("Step 2 of 2 complete: Hindsight Cloud recalled your verified fix for b7d2c1.", "ok");
+        } else {
+          showBanner(`Incident verified and stored in ${res.stored_in}.`, "ok");
+          await loadState();
+        }
+      } catch (err) {
+        showBanner("Verification failed: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function handleDismiss(incidentId) {
+      try {
+        setBusy(true);
+        await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/dismiss`, { method: "POST" });
+        showBanner("Incident dismissed.", "ok");
+        await loadState();
+      } catch (err) {
+        showBanner("Could not dismiss incident: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function handleCompare(incidentId) {
+      try {
+        setBusy(true);
+        const res = await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/compare`, { method: "POST" });
+        state.compareResult = { incidentId, stateless: res.stateless, with_memory: res.with_memory };
+        if (res.state) state.data = res.state;
+        render();
+      } catch (err) {
+        showBanner("Comparison failed: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    // Event wiring
+    $("support-budget-range").addEventListener("input", (e) => {
+      const val = Number(e.target.value).toFixed(2);
+      $("support-budget-val").textContent = "$" + val;
+      const input = document.querySelector('input[data-budget-project="Support-Bot"]');
+      if (input) input.value = val;
+    });
+    $("max-steps-range").addEventListener("input", (e) => {
+      $("max-steps-val").textContent = e.target.value;
+    });
+
+    $("save-guardrails-btn").addEventListener("click", async () => {
+      const budgets = {};
+      document.querySelectorAll("input[data-budget-project]").forEach((el) => {
+        budgets[el.dataset.budgetProject] = Math.max(0.1, Number(el.value || 5));
+      });
+      budgets["Support-Bot"] = Number($("support-budget-range").value);
+      const max_steps = Number($("max-steps-range").value);
+      try {
+        setBusy(true);
+        const res = await apiFetch("/api/guardrails", {
+          method: "PUT",
+          body: JSON.stringify({ budgets, max_steps }),
+        });
+        state.data = res.state;
+        render();
+        showBanner("Guardrails saved.", "ok");
+      } catch (err) {
+        showBanner("Could not save guardrails: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    document.querySelectorAll("button[data-sim]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const scenario = btn.dataset.sim;
+        try {
+          setBusy(true);
+          const res = await apiFetch(`/api/simulate/${encodeURIComponent(scenario)}`, { method: "POST" });
+          state.data = res.state;
+          render();
+          showBanner(`Simulation "${scenario}" finished.`, "ok");
+        } catch (err) {
+          showBanner(`Simulation "${scenario}" failed: ${err.message}`, "err");
+        } finally {
+          setBusy(false);
+        }
+      });
+    });
+
+    $("reset-demo-btn").addEventListener("click", async () => {
+      try {
+        setBusy(true);
+        await apiFetch("/api/reset", { method: "POST" });
+        state.compareResult = null;
+        await loadState();
+        showBanner("Demo state reset.", "ok");
+      } catch (err) {
+        showBanner("Reset failed: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    $("refresh-btn").addEventListener("click", loadState);
+    $("dismiss-banner-btn").addEventListener("click", () => { $("status-banner").hidden = true; });
+    $("toggle-rail-btn").addEventListener("click", () => { $("rail").classList.toggle("open"); });
+
+    $("toggle-project-details").addEventListener("click", () => {
+      const w = $("project-details-wrap");
+      w.hidden = !w.hidden;
+    });
+    $("toggle-agent-details").addEventListener("click", () => {
+      const w = $("agent-details-wrap");
+      w.hidden = !w.hidden;
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".tab-pane").forEach((p) => { p.hidden = p.id !== "tab-" + state.activeTab; });
+      });
+    });
+
+    $("auto-refresh-toggle").addEventListener("change", (e) => {
+      if (state.autoTimer) {
+        clearInterval(state.autoTimer);
+        state.autoTimer = null;
+      }
+      if (e.target.checked) {
+        state.autoTimer = setInterval(loadState, 5000);
+      }
+    });
+
+    $("groq-test-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        setBusy(true);
+        const res = await apiFetch("/api/groq/test", {
+          method: "POST",
+          body: JSON.stringify({
+            prompt: $("groq-prompt").value,
+            project: $("groq-project").value || "Support-Bot",
+            agent_id: $("groq-agent").value || "groq-test-agent",
+          }),
+        });
+        if (res.state) {
+          state.data = res.state;
+          render();
+        }
+        const r = res.result;
+        if (!r.ok) {
+          $("groq-result").innerHTML = `<div class="banner err"><span>${esc(r.error)}</span></div>`;
+        } else {
+          $("groq-result").innerHTML = `
+            <div class="compare-card">
+              <h4>${esc(r.model)} · ${r.prompt_tokens} in / ${r.completion_tokens} out · ${money(r.cost_usd)} · <span class="badge ${esc(r.gatekeeper?.status)}">${esc(r.gatekeeper?.status)}</span></h4>
+              <pre>${esc(r.content)}</pre>
+            </div>
+          `;
+        }
+      } catch (err) {
+        showBanner("Groq test failed: " + err.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    loadState();
+  </script>
+</body>
+</html>
