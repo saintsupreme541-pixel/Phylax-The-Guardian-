@@ -15,6 +15,7 @@ from threading import Lock
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -22,6 +23,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).with_name(".env"))
 
+import auth
 import database as db
 import gatekeeper
 import groq_client
@@ -30,6 +32,18 @@ import pricing
 import simulator
 
 app = FastAPI(title="Intelligent AI Usage & Cost Guardian", version="1.0.0")
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",")
+    if origin.strip()
+] or ["*"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 MOCK_UPSTREAM = os.getenv("MOCK_UPSTREAM", "true").strip().lower() in {"1", "true", "yes", "on"}
 UPSTREAM_TIMEOUT = float(os.getenv("UPSTREAM_TIMEOUT_SECONDS", "30"))
 
@@ -73,6 +87,125 @@ class GroqTestRequest(BaseModel):
 class LearningFollowupRequest(BaseModel):
     incident_id: str
     verification: dict[str, Any]
+
+
+class RegisterRequest(BaseModel):
+    full_name: str
+    email: str
+    password: str
+    confirm_password: str | None = None
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+def _extract_bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
+def _require_auth(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> dict[str, Any]:
+    token = _extract_bearer_token(authorization)
+    user = auth.get_user_by_token(token)
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required. Sign in to continue.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+def _require_roles(allowed_roles: set[str]):
+    def _dependency(
+        authorization: str | None = Header(None, alias="Authorization"),
+    ) -> dict[str, Any] | None:
+        if not auth.require_api_auth():
+            return None
+        user = _require_auth(authorization)
+        if user["role"] not in allowed_roles:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Role '{user['role']}' does not have permission for this action.",
+            )
+        return user
+
+    return _dependency
+
+
+_require_viewer = _require_roles({"viewer", "engineer", "admin"})
+_require_engineer = _require_roles({"engineer", "admin"})
+_require_admin = _require_roles({"admin"})
+
+
+@app.get("/api/auth/config")
+def auth_config() -> dict[str, bool]:
+    auth.ensure_seeded_admin()
+    return {
+        "require_api_auth": auth.require_api_auth(),
+        "allow_demo_login": auth.allow_demo_login(),
+    }
+
+
+@app.post("/api/auth/register")
+def register_account(body: RegisterRequest) -> dict[str, Any]:
+    try:
+        return auth.register_user(
+            full_name=body.full_name,
+            email=body.email,
+            password=body.password,
+            confirm_password=body.confirm_password,
+        )
+    except auth.DuplicateEmailError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except auth.ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/auth/login")
+def login_account(body: LoginRequest) -> dict[str, Any]:
+    try:
+        return auth.authenticate_user(email=body.email, password=body.password)
+    except auth.AccountLockedError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
+    except auth.InvalidCredentialsError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except auth.ValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/auth/demo")
+def login_demo() -> dict[str, Any]:
+    if not auth.allow_demo_login():
+        raise HTTPException(status_code=403, detail="Demo workspace login is disabled.")
+    return auth.login_demo_workspace()
+
+
+@app.post("/api/auth/logout")
+def logout_account(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> dict[str, str]:
+    token = _extract_bearer_token(authorization)
+    if not token or not auth.revoke_token(token):
+        raise HTTPException(status_code=401, detail="Active session token required.")
+    return {"status": "logged_out"}
+
+
+@app.get("/api/auth/me")
+def current_user(user: dict[str, Any] = Depends(_require_auth)) -> dict[str, Any]:
+    return {"user": user}
 
 
 @lru_cache(maxsize=1)
@@ -488,26 +621,26 @@ def deploy_webhook(event: DeployWebhook) -> dict[str, Any]:
     return {"accepted": True, "deployment": deployment}
 
 
-@app.get("/api/metrics")
+@app.get("/api/metrics", dependencies=[Depends(_require_viewer)])
 def metrics() -> dict[str, Any]:
     result = gatekeeper.get_metrics()
     result["budgets"] = db.get_budgets()
     return result
 
 
-@app.get("/api/history")
+@app.get("/api/history", dependencies=[Depends(_require_viewer)])
 def history(limit: int = 500) -> list[dict[str, Any]]:
     if not 1 <= limit <= 5000:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 5000")
     return db.rows("SELECT * FROM requests ORDER BY created_at DESC LIMIT ?", (limit,))
 
 
-@app.get("/api/forecasts")
+@app.get("/api/forecasts", dependencies=[Depends(_require_viewer)])
 def forecasts() -> dict[str, Any]:
     return {project: gatekeeper.get_forecast(project) for project in db.get_budgets()}
 
 
-@app.get("/api/incidents")
+@app.get("/api/incidents", dependencies=[Depends(_require_viewer)])
 def incidents() -> list[dict[str, Any]]:
     return db.rows(
         "SELECT i.*, r.original_model, r.original_cost_usd, r.final_cost_usd, r.saved_usd "
@@ -515,7 +648,7 @@ def incidents() -> list[dict[str, Any]]:
     )
 
 
-@app.get("/api/deployments")
+@app.get("/api/deployments", dependencies=[Depends(_require_viewer)])
 def deployments(limit: int = 100) -> list[dict[str, Any]]:
     return db.rows(
         "SELECT d.*, COALESCE(SUM(r.final_cost_usd), 0) AS spend_after_deploy, "
@@ -526,30 +659,30 @@ def deployments(limit: int = 100) -> list[dict[str, Any]]:
     )
 
 
-@app.get("/api/memory")
+@app.get("/api/memory", dependencies=[Depends(_require_viewer)])
 def memory_log() -> list[dict[str, Any]]:
     return memory.get_memory_log()
 
 
-@app.get("/api/policies")
+@app.get("/api/policies", dependencies=[Depends(_require_viewer)])
 def policies() -> dict[str, Any]:
     return {"policies": db.get_policies(), "budgets": db.get_budgets(),
             "max_steps": int(db.get_setting("max_steps", "4"))}
 
 
-@app.put("/api/budgets/{project}")
+@app.put("/api/budgets/{project}", dependencies=[Depends(_require_engineer)])
 def update_budget(project: str, update: BudgetUpdate) -> dict[str, Any]:
     gatekeeper.set_budget(project, update.limit_usd)
     return {"project": project, "limit_usd": update.limit_usd}
 
 
-@app.put("/api/settings/max-steps")
+@app.put("/api/settings/max-steps", dependencies=[Depends(_require_engineer)])
 def update_max_steps(update: MaxStepsUpdate) -> dict[str, int]:
     gatekeeper.set_max_loop_steps(update.max_steps)
     return {"max_steps": update.max_steps}
 
 
-@app.put("/api/policies/{agent_id}")
+@app.put("/api/policies/{agent_id}", dependencies=[Depends(_require_engineer)])
 def update_policy(agent_id: str, update: PolicyUpdate) -> dict[str, str]:
     try:
         gatekeeper.apply_policy(agent_id, update.mode)
@@ -584,7 +717,7 @@ def _open_incident(incident_id: str):
             _pending_actions.remove(incident_id)
 
 
-@app.post("/api/incidents/{incident_id}/verify")
+@app.post("/api/incidents/{incident_id}/verify", dependencies=[Depends(_require_engineer)])
 def verify_incident(
     incident_id: str, update: VerifyIncident, incident: dict = Depends(_open_incident)
 ) -> dict[str, Any]:
@@ -605,20 +738,20 @@ def verify_incident(
     return {"incident_id": incident_id, "status": "VERIFIED", **saved}
 
 
-@app.post("/api/incidents/{incident_id}/dismiss", dependencies=[Depends(_open_incident)])
+@app.post("/api/incidents/{incident_id}/dismiss", dependencies=[Depends(_require_engineer), Depends(_open_incident)])
 def dismiss_incident(incident_id: str) -> dict[str, Any]:
     db.update_incident(incident_id, {"status": "DISMISSED"})
     return {"incident_id": incident_id, "status": "DISMISSED"}
 
 
-@app.post("/api/reset")
+@app.post("/api/reset", dependencies=[Depends(_require_admin)])
 def reset_demo() -> dict[str, str]:
     db.reset()
     memory.reset_local_memories()
     return {"status": "reset"}
 
 
-@app.get("/api/state")
+@app.get("/api/state", dependencies=[Depends(_require_viewer)])
 def dashboard_state() -> dict[str, Any]:
     """Return full consolidated state for the web dashboard in one request."""
     return {
@@ -635,7 +768,7 @@ def dashboard_state() -> dict[str, Any]:
     }
 
 
-@app.put("/api/guardrails")
+@app.put("/api/guardrails", dependencies=[Depends(_require_engineer)])
 def update_guardrails(update: GuardrailsUpdate) -> dict[str, Any]:
     for project, limit in update.budgets.items():
         if limit <= 0:
@@ -675,7 +808,7 @@ def _run_simulated_requests(requests_list: list[dict[str, Any]]) -> list[dict[st
     return results
 
 
-@app.post("/api/simulate/learning_followup")
+@app.post("/api/simulate/learning_followup", dependencies=[Depends(_require_engineer)])
 def simulate_learning_followup(body: LearningFollowupRequest) -> dict[str, Any]:
     incident = db.one("SELECT * FROM incidents WHERE id=?", (body.incident_id,))
     if not incident:
@@ -696,7 +829,7 @@ def simulate_learning_followup(body: LearningFollowupRequest) -> dict[str, Any]:
     return {"step": 2, "results": results, "state": dashboard_state()}
 
 
-@app.post("/api/simulate/{scenario}")
+@app.post("/api/simulate/{scenario}", dependencies=[Depends(_require_engineer)])
 def simulate_scenario(scenario: str) -> dict[str, Any]:
     if scenario == "normal":
         generated = simulator.generate_normal_requests(5)
@@ -733,7 +866,7 @@ def simulate_scenario(scenario: str) -> dict[str, Any]:
     return {"scenario": scenario, "results": results, "state": dashboard_state()}
 
 
-@app.post("/api/incidents/{incident_id}/compare")
+@app.post("/api/incidents/{incident_id}/compare", dependencies=[Depends(_require_engineer)])
 def compare_incident(incident_id: str) -> dict[str, Any]:
     incident = db.one("SELECT * FROM incidents WHERE id=?", (incident_id,))
     if not incident:
@@ -747,7 +880,7 @@ def compare_incident(incident_id: str) -> dict[str, Any]:
     return {"stateless": stateless, "with_memory": advice, "state": dashboard_state()}
 
 
-@app.post("/api/groq/test")
+@app.post("/api/groq/test", dependencies=[Depends(_require_engineer)])
 def test_groq_prompt(body: GroqTestRequest) -> dict[str, Any]:
     result = groq_client.run_live_groq_prompt(body.prompt, body.project, body.agent_id)
     return {"result": result, "state": dashboard_state()}

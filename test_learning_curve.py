@@ -45,9 +45,14 @@ def dashboard(tmp_path, monkeypatch):
                 response.url = url
                 return response
 
+            monkeypatch.setenv("ALLOW_DEMO_LOGIN", "true")
+            monkeypatch.setenv("REQUIRE_API_AUTH", "true")
             monkeypatch.setattr(requests.Session, "request", send)
             ui = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=20).run()
             assert not ui.exception
+            ui.button(key="auth_demo_btn").click().run()
+            assert not ui.exception
+            assert not ui.error, [e.value for e in ui.error]
             ui.button(key="scenario_learning_curve").click().run()
             assert not ui.exception
             assert not ui.error, [e.value for e in ui.error]

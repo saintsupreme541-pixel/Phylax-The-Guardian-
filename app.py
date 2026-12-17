@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 from pathlib import Path
 
@@ -22,6 +23,10 @@ try:
         "HINDSIGHT_API_URL",
         "HINDSIGHT_BASE_URL",
         "GUARDIAN_API_URL",
+        "ALLOW_DEMO_LOGIN",
+        "REQUIRE_API_AUTH",
+        "DEMO_ADMIN_EMAIL",
+        "DEMO_ADMIN_PASSWORD",
     ):
         secret_value = st.secrets.get(secret_name)
         if secret_value is not None and str(secret_value).strip():
@@ -31,6 +36,7 @@ except Exception:
     # remains the normal development path.
     pass
 
+import auth
 import simulator
 import database as db
 import gatekeeper
@@ -38,7 +44,7 @@ import groq_client
 import memory
 
 import guardian_ui as ui
-from guardian_art import icon
+from guardian_art import icon, logo
 
 try:
     from streamlit_autorefresh import st_autorefresh
@@ -60,20 +66,221 @@ st.set_page_config(
 st.html(Path(__file__).with_name("guardian.css"))
 
 
+def _auth_headers() -> dict[str, str]:
+    token = st.session_state.get("auth_token")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def _extract_http_detail(response: requests.Response) -> str:
+    try:
+        data = response.json()
+        if isinstance(data, dict) and data.get("detail"):
+            return str(data["detail"])
+    except ValueError:
+        pass
+    return response.text or f"HTTP {response.status_code}"
+
+
+def _auth_config() -> tuple[bool, dict]:
+    try:
+        resp = requests.get(f"{API_URL}/api/auth/config", timeout=3)
+        if resp.ok:
+            return True, resp.json()
+    except requests.RequestException:
+        pass
+    return False, {"allow_demo_login": auth.allow_demo_login(), "require_api_auth": auth.require_api_auth()}
+
+
+def _resolve_session_user(proxy_online: bool) -> dict | None:
+    token = st.session_state.get("auth_token")
+    if not token:
+        return None
+    if proxy_online:
+        try:
+            resp = requests.get(f"{API_URL}/api/auth/me", headers=_auth_headers(), timeout=4)
+            if resp.ok:
+                user = resp.json().get("user")
+                st.session_state["auth_user"] = user
+                return user
+            if resp.status_code in {401, 403}:
+                st.session_state.pop("auth_token", None)
+                st.session_state.pop("auth_user", None)
+                return None
+        except requests.RequestException:
+            pass
+    user = auth.get_user_by_token(token)
+    if not user:
+        st.session_state.pop("auth_token", None)
+        st.session_state.pop("auth_user", None)
+        return None
+    st.session_state["auth_user"] = user
+    return user
+
+
+def _perform_login(proxy_online: bool, email: str, password: str) -> dict:
+    if proxy_online:
+        resp = requests.post(
+            f"{API_URL}/api/auth/login",
+            json={"email": email, "password": password},
+            timeout=6,
+        )
+        if not resp.ok:
+            raise ValueError(_extract_http_detail(resp))
+        return resp.json()
+    return auth.authenticate_user(email=email, password=password)
+
+
+def _perform_register(
+    proxy_online: bool, full_name: str, email: str, password: str, confirm_password: str
+) -> dict:
+    if proxy_online:
+        resp = requests.post(
+            f"{API_URL}/api/auth/register",
+            json={
+                "full_name": full_name,
+                "email": email,
+                "password": password,
+                "confirm_password": confirm_password,
+            },
+            timeout=6,
+        )
+        if not resp.ok:
+            raise ValueError(_extract_http_detail(resp))
+        return resp.json()
+    return auth.register_user(
+        full_name=full_name,
+        email=email,
+        password=password,
+        confirm_password=confirm_password,
+    )
+
+
+def _perform_demo_login(proxy_online: bool) -> dict:
+    if proxy_online:
+        resp = requests.post(f"{API_URL}/api/auth/demo", json={}, timeout=6)
+        if not resp.ok:
+            raise ValueError(_extract_http_detail(resp))
+        return resp.json()
+    return auth.login_demo_workspace()
+
+
+def _perform_logout(proxy_online: bool) -> None:
+    token = st.session_state.get("auth_token")
+    if token:
+        if proxy_online:
+            try:
+                requests.post(f"{API_URL}/api/auth/logout", headers=_auth_headers(), timeout=4)
+            except requests.RequestException:
+                auth.revoke_token(token)
+        else:
+            auth.revoke_token(token)
+    st.session_state.pop("auth_token", None)
+    st.session_state.pop("auth_user", None)
+
+
+def _render_auth_gate(proxy_online: bool, allow_demo: bool) -> None:
+    st.html("""<style>
+    .stApp { background: #0b0f17 !important; color: #f8fafc; }
+    .stApp [data-testid="stSidebar"],
+    .stApp [data-testid="stExpandSidebarButton"] { display: none !important; }
+    .stApp [data-testid="stMainBlockContainer"] { max-width: 960px; padding-top: 3.5rem; }
+    .auth-shell {
+        background: #131822; border: 1px solid #252c3b; border-radius: 14px;
+        padding: 24px 26px 14px; margin-bottom: 14px;
+    }
+    .auth-head { display: flex; align-items: center; gap: 14px; }
+    .auth-head .art { width: 40px; height: auto; }
+    .auth-head h1 { margin: 0; font-size: 1.45rem; font-weight: 700; color: #f8fafc; }
+    .auth-sub { margin: 4px 0 0; color: #94a3b8; font-size: 0.92rem; }
+    .stApp [data-testid="stForm"] {
+        background: #131822 !important; border: 1px solid #252c3b !important;
+        border-radius: 14px !important; padding: 20px !important;
+    }
+    .stApp button[kind="primaryFormSubmit"], .stApp button[kind="primary"] {
+        background: #10b981 !important; border-color: #10b981 !important;
+        color: #052e16 !important; font-weight: 700 !important;
+    }
+    .stApp button[kind="primaryFormSubmit"]:hover, .stApp button[kind="primary"]:hover {
+        filter: brightness(1.08);
+    }
+    </style>""")
+    _, center, _ = st.columns([1, 2.1, 1])
+    with center:
+        st.html(
+            f'<div class="auth-shell"><div class="auth-head">{logo()}'
+            '<div><h1>Intelligent AI Usage &amp; Cost Guardian</h1>'
+            '<p class="auth-sub">Sign in to monitor spend, policies, and Hindsight memory</p>'
+            '</div></div></div>'
+        )
+        tab_signin, tab_signup = st.tabs(["Sign In", "Create Account"])
+        with tab_signin:
+            with st.form("auth_signin_form", clear_on_submit=False):
+                signin_email = st.text_input("Work Email", key="signin_email", placeholder="name@company.com")
+                signin_pw = st.text_input("Password", type="password", key="signin_password")
+                submitted = st.form_submit_button("Sign In", type="primary", width="stretch")
+                if submitted:
+                    try:
+                        session_data = _perform_login(proxy_online, signin_email, signin_pw)
+                    except (ValueError, requests.RequestException) as exc:
+                        st.error(str(exc))
+                    else:
+                        st.session_state["auth_token"] = session_data["token"]
+                        st.session_state["auth_user"] = session_data["user"]
+                        st.rerun()
+
+        with tab_signup:
+            with st.form("auth_signup_form", clear_on_submit=False):
+                reg_name = st.text_input("Full Name", key="signup_name", placeholder="Alex Rivera")
+                reg_email = st.text_input("Work Email", key="signup_email", placeholder="alex@company.com")
+                reg_pw = st.text_input("Password", type="password", key="signup_password")
+                reg_confirm = st.text_input("Confirm Password", type="password", key="signup_confirm")
+                st.caption("Minimum 8 characters, with at least one letter and one number.")
+                created = st.form_submit_button("Create Account", type="primary", width="stretch")
+                if created:
+                    try:
+                        session_data = _perform_register(
+                            proxy_online, reg_name, reg_email, reg_pw, reg_confirm
+                        )
+                    except (ValueError, requests.RequestException) as exc:
+                        st.error(str(exc))
+                    else:
+                        st.session_state["auth_token"] = session_data["token"]
+                        st.session_state["auth_user"] = session_data["user"]
+                        st.rerun()
+
+        if allow_demo:
+            if st.button("Continue with Demo Workspace", key="auth_demo_btn", width="stretch"):
+                try:
+                    session_data = _perform_demo_login(proxy_online)
+                except (ValueError, requests.RequestException) as exc:
+                    st.error(str(exc))
+                else:
+                    st.session_state["auth_token"] = session_data["token"]
+                    st.session_state["auth_user"] = session_data["user"]
+                    st.rerun()
+
+
+_proxy_online, _auth_cfg = _auth_config()
+current_user = _resolve_session_user(_proxy_online)
+if current_user is None:
+    _render_auth_gate(_proxy_online, bool(_auth_cfg.get("allow_demo_login")))
+    st.stop()
+
+
 def api_get(session: requests.Session, path: str, *, timeout: float = 5):
-    response = session.get(f"{API_URL}{path}", timeout=(5, timeout))
+    response = session.get(f"{API_URL}{path}", headers=_auth_headers(), timeout=(5, timeout))
     response.raise_for_status()
     return response.json()
 
 
 def api_put(path: str, payload: dict):
-    response = requests.put(f"{API_URL}{path}", json=payload, timeout=5)
+    response = requests.put(f"{API_URL}{path}", json=payload, headers=_auth_headers(), timeout=5)
     response.raise_for_status()
     return response.json()
 
 
 def api_post(path: str, payload: dict | None = None, *, timeout: float = 8):
-    response = requests.post(f"{API_URL}{path}", json=payload or {}, timeout=(5, timeout))
+    response = requests.post(f"{API_URL}{path}", json=payload or {}, headers=_auth_headers(), timeout=(5, timeout))
     response.raise_for_status()
     return response.json()
 
@@ -190,7 +397,7 @@ def save_budgets(changes: dict, steps: int | None = None):
 
 
 def simulation_button(title: str, scenario: str, symbol: str):
-    if st.button(title, icon=symbol, width="stretch", key=f"scenario_{scenario}", disabled=not api_available):
+    if st.button(title, icon=symbol, width="stretch", key=f"scenario_{scenario}", disabled=not (api_available and can_edit)):
         try:
             results = simulator.run_scenario(scenario, API_URL)
             failure = next((r["error"] for r in results if r.get("error")), None)
@@ -202,23 +409,43 @@ def simulation_button(title: str, scenario: str, symbol: str):
             st.error(f"Scenario failed. {exc}")
 
 
+user_role = str(current_user.get("role", "viewer")).lower()
+can_edit = user_role in {"engineer", "admin"}
+is_admin = user_role == "admin"
+
 budgets = policies_state["budgets"]
 hindsight_status = health.get("memory") or memory.get_connection_status()
 with st.sidebar:
     st.html(ui.brand())
+    safe_name = html.escape(str(current_user.get("full_name") or "User"))
+    safe_email = html.escape(str(current_user.get("email") or ""))
+    safe_role = html.escape(user_role.upper())
+    st.html(
+        '<div style="background:#0a1631;border:1px solid #233d6f;border-radius:10px;padding:10px 12px;margin:6px 0 4px;">'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
+        f'<strong style="color:#f8fafc;font-size:0.9rem;">{safe_name}</strong>'
+        f'<span style="background:#10b98122;color:#34d399;border:1px solid #10b98155;'
+        f'border-radius:999px;padding:1px 8px;font-size:0.7rem;font-weight:700;">{safe_role}</span></div>'
+        f'<div style="color:#94a3b8;font-size:0.78rem;margin-top:2px;word-break:break-all;">{safe_email}</div></div>'
+    )
+    if st.button("Sign Out", key="auth_sign_out", icon=":material/logout:", width="stretch"):
+        _perform_logout(_proxy_online)
+        st.rerun()
+    if not can_edit:
+        st.caption("Viewer mode: read-only access to dashboards and memory logs.")
     with st.expander("Budget Controls", icon=":material/account_balance_wallet:", expanded=True, key="budgets"):
         budget = float(budgets.get("Support-Bot", 5))
         limit = int(policies_state["max_steps"])
         support = st.slider(
             f"Support-Bot Budget (${st.session_state.get('support_budget', budget):.2f})",
             min_value=0.1, max_value=max(10.0, budget), value=budget, step=.1,
-            format="$%.2f", key="support_budget",
+            format="$%.2f", key="support_budget", disabled=not can_edit,
         )
         max_steps = st.slider(
             f"Max Loop Steps ({st.session_state.get('loop_limit', limit)})",
-            min_value=1, max_value=max(15, limit), value=limit, key="loop_limit",
+            min_value=1, max_value=max(15, limit), value=limit, key="loop_limit", disabled=not can_edit,
         )
-        if (support != budget or max_steps != limit) and st.button("Save guardrails", width="stretch"):
+        if can_edit and (support != budget or max_steps != limit) and st.button("Save guardrails", width="stretch"):
             save_budgets({"Support-Bot": support}, max_steps)
 
     st.html(f'<div class="side-title">{icon("play")}Simulation Controls</div>')
@@ -227,7 +454,7 @@ with st.sidebar:
     simulation_button("Simulate Bad Code Deploy (v2.4)", "bad_deploy", ":material/code:")
     st.button(
         "2-step learning curve", icon=":material/psychology:", key="scenario_learning_curve", width="stretch",
-        disabled=bool(pending or retry or not api_available), on_click=start_learning_curve,
+        disabled=bool(pending or retry or not api_available or not can_edit), on_click=start_learning_curve,
         help="Step 2 starts automatically once Hindsight Cloud saves your fix.",
     )
     if pending:
@@ -249,7 +476,7 @@ with st.sidebar:
                 for name, value in budgets.items()
             }
             steps = st.number_input("Maximum trace steps", min_value=1, max_value=100, value=limit)
-            if st.form_submit_button("Save all guardrails", width="stretch"):
+            if st.form_submit_button("Save all guardrails", width="stretch", disabled=not can_edit):
                 save_budgets(changes, steps)
 
     with st.expander("More simulations", icon=":material/science:"):
@@ -266,7 +493,7 @@ with st.sidebar:
         test_prompt = st.text_input("Prompt", "Estimate the cost of a support-agent retry storm.")
         test_project = st.selectbox("Project", list(budgets), key="groq_test_project") or "Support-Bot"
         test_agent = st.text_input("Agent ID", "groq-test-agent", key="groq_test_agent")
-        if st.button("Send live Groq prompt", width="stretch"):
+        if st.button("Send live Groq prompt", width="stretch", disabled=not can_edit):
             groq_test = groq_client.run_live_groq_prompt(test_prompt, test_project, test_agent)
             if groq_test["ok"]:
                 st.success(f"{groq_test['model']} · {groq_test['prompt_tokens']} in / {groq_test['completion_tokens']} out · ${groq_test['cost_usd']:.8f}")
@@ -283,7 +510,7 @@ with st.sidebar:
         else:
             st.caption("Install streamlit-autorefresh to enable periodic refresh.")
 
-    if st.button("Reset demo", icon=":material/restart_alt:", width="stretch"):
+    if st.button("Reset demo", icon=":material/restart_alt:", width="stretch", disabled=not is_admin):
         try:
             api_post("/api/reset")
             st.rerun()
@@ -331,10 +558,10 @@ if pending:
             help="Blocking this agent would prevent the second deployment from testing the same regression.",
         )
         st.form_submit_button(
-            "Verify Fix & Retain in Hindsight", type="primary", disabled=not api_available,
+            "Verify Fix & Retain in Hindsight", type="primary", disabled=not (api_available and can_edit),
             on_click=verify_learning_fix, args=(pending,),
         )
-        if st.form_submit_button("Dismiss and end simulation", disabled=not api_available):
+        if st.form_submit_button("Dismiss and end simulation", disabled=not (api_available and can_edit)):
             try:
                 api_post(f"/api/incidents/{incident_id}/dismiss")
                 st.rerun()
@@ -396,7 +623,7 @@ with incidents_col:
                     key=f"fix_{incident['id']}",
                 )
                 verify_col, dismiss_col = st.columns(2)
-                if verify_col.button("Verify Fix & Retain in Hindsight", type="primary", key=f"verify_{incident['id']}"):
+                if verify_col.button("Verify Fix & Retain in Hindsight", type="primary", key=f"verify_{incident['id']}", disabled=not can_edit):
                     try:
                         result = api_post(
                             f"/api/incidents/{incident['id']}/verify",
@@ -407,7 +634,7 @@ with incidents_col:
                         st.rerun()
                     except requests.RequestException as exc:
                         st.error(f"Verification failed: {exc}")
-                if dismiss_col.button("Dismiss", key=f"dismiss_{incident['id']}"):
+                if dismiss_col.button("Dismiss", key=f"dismiss_{incident['id']}", disabled=not can_edit):
                     try:
                         api_post(f"/api/incidents/{incident['id']}/dismiss")
                         st.rerun()

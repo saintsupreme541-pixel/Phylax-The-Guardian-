@@ -11,6 +11,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
+import auth
 import database as db
 import memory
 import proxy
@@ -23,9 +24,18 @@ def client(tmp_path, monkeypatch):
     # Keep background investigations offline even when .env has real credentials.
     monkeypatch.setattr(memory, "_get_client", Mock(side_effect=ConnectionError("offline test")))
     monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("REQUIRE_API_AUTH", "true")
     db.initialize()
     try:
         with TestClient(app) as test_client:
+            session = auth.register_user(
+                full_name="Test Admin",
+                email="admin-test@example.com",
+                password="Password123",
+                confirm_password="Password123",
+                role="admin",
+            )
+            test_client.headers["Authorization"] = f"Bearer {session['token']}"
             test_client.post("/api/reset")
             yield test_client
     finally:

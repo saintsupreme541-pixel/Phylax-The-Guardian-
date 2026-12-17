@@ -633,6 +633,96 @@
     }
     .incident-list { display: flex; flex-direction: column; gap: 8px; }
 
+    /* Auth Gate */
+    .auth-gate {
+      min-height: 100vh;
+      background: #0b0f17;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .auth-gate[hidden], .app-shell[hidden] { display: none; }
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: #131822;
+      border: 1px solid #252c3b;
+      border-radius: 12px;
+      padding: 26px 26px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .auth-header { display: flex; align-items: center; gap: 12px; }
+    .auth-header h1 { margin: 0; font-size: 18px; font-weight: 600; color: #f8fafc; line-height: 1.25; }
+    .auth-header p { margin: 3px 0 0; font-size: 12.5px; color: #94a3b8; }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: #0b0f17;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid #252c3b;
+    }
+    .auth-tab {
+      background: transparent;
+      border: 0;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .auth-tab.active { background: #1e293b; color: #f8fafc; }
+    .auth-form { display: flex; flex-direction: column; gap: 11px; }
+    .auth-form[hidden] { display: none; }
+    .auth-hint { font-size: 11.5px; color: #94a3b8; margin: 0; }
+    .btn-emerald {
+      background: #10b981;
+      border-color: #10b981;
+      color: #052e16;
+      font-weight: 600;
+    }
+    .btn-emerald:hover:not(:disabled) {
+      background: #34d399;
+      border-color: #34d399;
+      color: #052e16;
+    }
+    .auth-error {
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+    }
+    .auth-error[hidden] { display: none; }
+    .user-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .user-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .user-email {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
     @media (max-width: 1080px) {
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-2, .grid-activity, .compare-grid { grid-template-columns: 1fr; }
@@ -662,7 +752,65 @@
   </style>
 </head>
 <body>
-  <div class="app-shell">
+  <section class="auth-gate" id="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Intelligent AI Usage &amp; Cost Guardian</h1>
+          <p>Sign in to monitor spend, policies, and Hindsight memory</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="signin" type="button">Sign In</button>
+        <button class="auth-tab" data-auth-tab="signup" type="button">Create Account</button>
+      </div>
+
+      <div class="auth-error" id="auth-error" hidden></div>
+
+      <form class="auth-form" id="auth-signin-form">
+        <div class="control-field">
+          <label class="control-label" for="signin-email"><span>Work Email</span></label>
+          <input id="signin-email" type="email" autocomplete="email" placeholder="name@company.com" required />
+        </div>
+        <div class="control-field">
+          <label class="control-label" for="signin-password"><span>Password</span></label>
+          <input id="signin-password" type="password" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-emerald btn-block" style="justify-content:center;" type="submit" id="signin-submit-btn">Sign In</button>
+      </form>
+
+      <form class="auth-form" id="auth-signup-form" hidden>
+        <div class="control-field">
+          <label class="control-label" for="signup-name"><span>Full Name</span></label>
+          <input id="signup-name" type="text" autocomplete="name" placeholder="Alex Rivera" required />
+        </div>
+        <div class="control-field">
+          <label class="control-label" for="signup-email"><span>Work Email</span></label>
+          <input id="signup-email" type="email" autocomplete="email" placeholder="alex@company.com" required />
+        </div>
+        <div class="control-field">
+          <label class="control-label" for="signup-password"><span>Password</span></label>
+          <input id="signup-password" type="password" autocomplete="new-password" required />
+        </div>
+        <div class="control-field">
+          <label class="control-label" for="signup-confirm"><span>Confirm Password</span></label>
+          <input id="signup-confirm" type="password" autocomplete="new-password" required />
+        </div>
+        <p class="auth-hint">Minimum 8 characters, with at least one letter and one number.</p>
+        <button class="btn btn-emerald btn-block" style="justify-content:center;" type="submit" id="signup-submit-btn">Create Account</button>
+      </form>
+
+      <button class="btn btn-block" style="justify-content:center;" id="demo-workspace-btn" type="button" hidden>Continue with Demo Workspace</button>
+    </div>
+  </section>
+
+  <div class="app-shell" id="app-shell" hidden>
     <aside class="rail" id="rail" aria-label="Guardian controls">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -674,6 +822,15 @@
           <div class="brand-title">Phylax Guardian</div>
           <div class="brand-sub">AI FinOps &amp; Policy Proxy</div>
         </div>
+      </div>
+
+      <div class="user-card" id="user-card" hidden>
+        <div class="user-card-top">
+          <strong id="user-name" style="font-size:13px;color:var(--ink);">Signed In</strong>
+          <span class="badge NORMAL" id="user-role">ENGINEER</span>
+        </div>
+        <div class="user-email" id="user-email"></div>
+        <button class="btn btn-block" style="justify-content:center;padding:5px 10px;font-size:12px;" id="sign-out-btn" type="button">Sign Out</button>
       </div>
 
       <div class="status-card" id="hindsight-card">
@@ -878,6 +1035,9 @@
   <script>
     const state = {
       data: null,
+      user: null,
+      token: localStorage.getItem("phylax_token") || "",
+      authConfig: { require_api_auth: true, allow_demo_login: false },
       busy: false,
       activeTab: "incidents",
       compareResult: null,
@@ -885,6 +1045,48 @@
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function canEdit() {
+      if (!state.authConfig.require_api_auth && !state.user) return true;
+      const role = String(state.user?.role || "").toLowerCase();
+      return role === "engineer" || role === "admin";
+    }
+
+    function isAdmin() {
+      if (!state.authConfig.require_api_auth && !state.user) return true;
+      return String(state.user?.role || "").toLowerCase() === "admin";
+    }
+
+    function showAuthError(msg) {
+      const box = $("auth-error");
+      if (!msg) {
+        box.hidden = true;
+        box.textContent = "";
+      } else {
+        box.textContent = msg;
+        box.hidden = false;
+      }
+    }
+
+    function setSession(token, user) {
+      state.token = token || "";
+      state.user = user || null;
+      if (state.token) {
+        localStorage.setItem("phylax_token", state.token);
+      } else {
+        localStorage.removeItem("phylax_token");
+      }
+    }
+
+    function showScreen(authenticated) {
+      $("auth-screen").hidden = authenticated;
+      $("app-shell").hidden = !authenticated;
+      if (!authenticated && state.autoTimer) {
+        clearInterval(state.autoTimer);
+        state.autoTimer = null;
+        $("auto-refresh-toggle").checked = false;
+      }
+    }
 
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -914,21 +1116,35 @@
       banner.hidden = false;
     }
 
+    function applyPermissions() {
+      const editAllowed = canEdit();
+      const adminAllowed = isAdmin();
+      document.querySelectorAll("button[data-sim], #save-guardrails-btn, #groq-submit-btn").forEach((btn) => {
+        btn.disabled = state.busy || !editAllowed;
+      });
+      $("support-budget-range").disabled = !editAllowed;
+      $("max-steps-range").disabled = !editAllowed;
+      $("reset-demo-btn").disabled = state.busy || !adminAllowed;
+    }
+
     function setBusy(flag) {
       state.busy = flag;
-      document.querySelectorAll("button[data-sim], #save-guardrails-btn, #reset-demo-btn, #groq-submit-btn").forEach((btn) => {
-        btn.disabled = flag;
-      });
+      applyPermissions();
     }
 
     async function apiFetch(url, options = {}) {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-        ...options,
-      });
+      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+      if (state.token && !headers.Authorization) {
+        headers.Authorization = "Bearer " + state.token;
+      }
+      const res = await fetch(url, { ...options, headers });
       const text = await res.text();
       let json = null;
       try { json = text ? JSON.parse(text) : null; } catch {}
+      if (res.status === 401 && !url.startsWith("/api/auth/login") && !url.startsWith("/api/auth/register")) {
+        setSession("", null);
+        showScreen(false);
+      }
       if (!res.ok) {
         const detail = json && (json.detail || json.error?.message || json.error) || text || res.statusText;
         throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
@@ -944,6 +1160,34 @@
       } catch (err) {
         showBanner("Failed to load Guardian state: " + err.message, "err");
       }
+    }
+
+    async function bootstrapAuth() {
+      try {
+        state.authConfig = await apiFetch("/api/auth/config");
+      } catch {
+        state.authConfig = { require_api_auth: true, allow_demo_login: false };
+      }
+      $("demo-workspace-btn").hidden = !state.authConfig.allow_demo_login;
+
+      if (state.token) {
+        try {
+          const me = await apiFetch("/api/auth/me");
+          state.user = me.user;
+          showScreen(true);
+          await loadState();
+          return;
+        } catch {
+          setSession("", null);
+        }
+      }
+
+      if (!state.authConfig.require_api_auth) {
+        showScreen(true);
+        await loadState();
+        return;
+      }
+      showScreen(false);
     }
 
     function isLearningStart(inc) {
@@ -973,6 +1217,17 @@
       const maxSteps = Number(d.policies?.max_steps || 4);
       const history = d.history || [];
       const incidents = d.incidents || [];
+
+      if (state.user) {
+        $("user-card").hidden = false;
+        $("user-name").textContent = state.user.full_name || "Signed In";
+        $("user-email").textContent = state.user.email || "";
+        const roleUpper = String(state.user.role || "viewer").toUpperCase();
+        $("user-role").textContent = roleUpper;
+      } else {
+        $("user-card").hidden = true;
+      }
+      applyPermissions();
 
       $("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
 
@@ -1155,28 +1410,30 @@
       `;
 
       if (latest.status === "OPEN") {
+        const editDisabled = canEdit() ? "" : "disabled";
         html += `
           <div class="control-field">
             <label class="control-label" for="verify-note"><span>Verified resolution note</span></label>
-            <textarea id="verify-note">${esc(defaultNote)}</textarea>
+            <textarea id="verify-note" ${editDisabled}>${esc(defaultNote)}</textarea>
           </div>
           <div class="control-field">
             <label class="control-label" for="verify-policy"><span>Enforcement policy</span></label>
-            <select id="verify-policy">
+            <select id="verify-policy" ${editDisabled}>
               ${policyOptions.map((p) => `<option value="${p}" ${p === selectedPolicy ? "selected" : ""}>${p}</option>`).join("")}
             </select>
           </div>
           <div class="form-actions">
-            <button class="btn btn-accent" id="verify-submit-btn" type="button">Verify Fix &amp; Retain in Hindsight</button>
-            <button class="btn" id="compare-groq-btn" type="button">Compare Groq vs Hindsight</button>
-            <button class="btn" id="dismiss-incident-btn" type="button">Dismiss</button>
+            <button class="btn btn-accent" id="verify-submit-btn" type="button" ${editDisabled}>Verify Fix &amp; Retain in Hindsight</button>
+            <button class="btn" id="compare-groq-btn" type="button" ${editDisabled}>Compare Groq vs Hindsight</button>
+            <button class="btn" id="dismiss-incident-btn" type="button" ${editDisabled}>Dismiss</button>
           </div>
         `;
       } else {
+        const editDisabled = canEdit() ? "" : "disabled";
         html += `
           <div class="form-actions">
             <span class="badge ${esc(latest.status)}">${esc(latest.status)}</span>
-            <button class="btn" id="compare-groq-btn" type="button">Compare Groq vs Hindsight</button>
+            <button class="btn" id="compare-groq-btn" type="button" ${editDisabled}>Compare Groq vs Hindsight</button>
           </div>
         `;
       }
@@ -1294,9 +1551,9 @@
                   <td><span class="badge ${esc(mode)}">${esc(mode)}</span></td>
                   <td>
                     <div style="display:flex;gap:6px;">
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','NORMAL')">NORMAL</button>
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','DOWNGRADE')">DOWNGRADE</button>
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" onclick="setAgentPolicy('${esc(ag)}','BLOCK')">BLOCK</button>
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','NORMAL')">NORMAL</button>
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','DOWNGRADE')">DOWNGRADE</button>
+                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','BLOCK')">BLOCK</button>
                     </div>
                   </td>
                 </tr>`;
@@ -1534,7 +1791,91 @@
       }
     });
 
-    loadState();
+    document.querySelectorAll(".auth-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.dataset.authTab;
+        document.querySelectorAll(".auth-tab").forEach((t) => t.classList.toggle("active", t === tab));
+        $("auth-signin-form").hidden = target !== "signin";
+        $("auth-signup-form").hidden = target !== "signup";
+        showAuthError("");
+      });
+    });
+
+    $("auth-signin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showAuthError("");
+      try {
+        $("signin-submit-btn").disabled = true;
+        const res = await apiFetch("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: $("signin-email").value,
+            password: $("signin-password").value,
+          }),
+        });
+        setSession(res.token, res.user);
+        showScreen(true);
+        await loadState();
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        $("signin-submit-btn").disabled = false;
+      }
+    });
+
+    $("auth-signup-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showAuthError("");
+      try {
+        $("signup-submit-btn").disabled = true;
+        const res = await apiFetch("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            full_name: $("signup-name").value,
+            email: $("signup-email").value,
+            password: $("signup-password").value,
+            confirm_password: $("signup-confirm").value,
+          }),
+        });
+        setSession(res.token, res.user);
+        showScreen(true);
+        await loadState();
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        $("signup-submit-btn").disabled = false;
+      }
+    });
+
+    $("demo-workspace-btn").addEventListener("click", async () => {
+      showAuthError("");
+      try {
+        $("demo-workspace-btn").disabled = true;
+        const res = await apiFetch("/api/auth/demo", { method: "POST", body: JSON.stringify({}) });
+        setSession(res.token, res.user);
+        showScreen(true);
+        await loadState();
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        $("demo-workspace-btn").disabled = false;
+      }
+    });
+
+    $("sign-out-btn").addEventListener("click", async () => {
+      try {
+        if (state.token) {
+          await apiFetch("/api/auth/logout", { method: "POST" });
+        }
+      } catch {
+      } finally {
+        setSession("", null);
+        state.data = null;
+        showScreen(false);
+      }
+    });
+
+    bootstrapAuth();
   </script>
 </body>
 </html>
