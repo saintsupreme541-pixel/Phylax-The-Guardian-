@@ -6,7 +6,7 @@ import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import RLock
+from threading import RLock, Thread
 from time import monotonic
 from typing import Any
 from uuid import uuid4
@@ -75,6 +75,7 @@ _bank_ready = False
 _connected = False
 _check_after = 0.0
 _error_from_probe = False
+_probe_in_flight = False
 last_error = ""
 
 
@@ -129,6 +130,21 @@ def _record_result(error: Exception | None = None, *, probe: bool = False) -> No
             last_error = ""
 
 
+def _format_connection_status() -> dict[str, Any]:
+    if _connected:
+        label = "Vectorize Hindsight Cloud connected" if HINDSIGHT_API_KEY else "Hindsight connected"
+    else:
+        label = "Hindsight connection failed" if HINDSIGHT_API_KEY else "Local memory fallback (offline)"
+    return {
+        "connected": _connected,
+        "label": label,
+        "source": "Vectorize Hindsight" if _connected else "Local Memory Fallback",
+        "base_url": HINDSIGHT_BASE_URL,
+        "last_error": last_error,
+        "detail": last_error,
+    }
+
+
 def get_connection_status() -> dict:
     """Cache a live recall across Streamlit reruns, retrying failures sooner."""
     with _status_lock:
@@ -140,19 +156,26 @@ def get_connection_status() -> dict:
                 _record_result(exc, probe=True)
             else:
                 _record_result(probe=True)
+        return _format_connection_status()
 
-        if _connected:
-            label = "Vectorize Hindsight Cloud connected" if HINDSIGHT_API_KEY else "Hindsight connected"
-        else:
-            label = "Hindsight connection failed" if HINDSIGHT_API_KEY else "Local memory fallback (offline)"
-        return {
-            "connected": _connected,
-            "label": label,
-            "source": "Vectorize Hindsight" if _connected else "Local Memory Fallback",
-            "base_url": HINDSIGHT_BASE_URL,
-            "last_error": last_error,
-            "detail": last_error,
-        }
+
+def _run_background_probe() -> None:
+    global _probe_in_flight
+    try:
+        get_connection_status()
+    finally:
+        with _status_lock:
+            _probe_in_flight = False
+
+
+def get_connection_status_cached() -> dict[str, Any]:
+    """Non-blocking status check for hot UI/health paths; refreshes stale probes asynchronously."""
+    global _probe_in_flight
+    with _status_lock:
+        if monotonic() >= _check_after and not _probe_in_flight:
+            _probe_in_flight = True
+            Thread(target=_run_background_probe, daemon=True, name="hindsight-probe").start()
+        return _format_connection_status()
 
 
 def _default_policy(incident_type: str) -> str:
@@ -357,6 +380,18 @@ def save_verified_fix(
                          (entry["source"], entry["id"]))
             if incident_id:
                 conn.execute("UPDATE incidents SET memory_source=? WHERE id=?", (entry["source"], incident_id))
+    try:
+        import symbiote
+        symbiote.sync_verified_rule(
+            project=entry["project"],
+            agent_id=entry["agent_id"],
+            incident_type=entry["incident_type"],
+            rule_text=fix_note,
+            applied_policy=policy,
+            source=entry["source"],
+        )
+    except ImportError:
+        pass
     return {"saved": True, "stored_in": entry["source"], "summary": summary}
 
 
@@ -370,3 +405,9 @@ def get_memory_log() -> list[dict]:
 def reset_local_memories() -> None:
     with db.transaction() as conn:
         conn.execute("DELETE FROM memory_entries")
+        conn.execute("DELETE FROM learned_rules")
+    try:
+        import symbiote
+        symbiote.clear_cache()
+    except ImportError:
+        pass

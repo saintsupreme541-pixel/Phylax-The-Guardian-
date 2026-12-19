@@ -25,18 +25,21 @@ _connection_state = local()
 _connection_lock = Lock()
 _write_lock = Lock()
 _open_connections: dict[int, sqlite3.Connection] = {}
+_initialized_paths: set[str] = set()
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def connect() -> sqlite3.Connection:
+def _raw_connect() -> sqlite3.Connection:
     path = str(DB_PATH.resolve())
     cached = getattr(_connection_state, "connection", None)
-    if cached is not None and getattr(_connection_state, "path", None) == path:
+    with _connection_lock:
+        still_open = cached is not None and id(cached) in _open_connections
+    if cached is not None and still_open and getattr(_connection_state, "path", None) == path:
         return cached
-    if cached is not None:
+    if cached is not None and still_open:
         cached.close()
         with _connection_lock:
             _open_connections.pop(id(cached), None)
@@ -52,6 +55,14 @@ def connect() -> sqlite3.Connection:
     _connection_state.path = path
     with _connection_lock:
         _open_connections[id(conn)] = conn
+    return conn
+
+
+def connect() -> sqlite3.Connection:
+    conn = _raw_connect()
+    path = str(DB_PATH.resolve())
+    if path not in _initialized_paths:
+        initialize()
     return conn
 
 
@@ -71,7 +82,9 @@ def transaction() -> Iterator[sqlite3.Connection]:
 
 
 def initialize() -> None:
-    conn = connect()
+    conn = _raw_connect()
+    path = str(DB_PATH.resolve())
+    _initialized_paths.add(path)
     conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(
             """
@@ -104,7 +117,15 @@ def initialize() -> None:
                 commit_sha TEXT NOT NULL DEFAULT '',
                 commit_msg TEXT NOT NULL DEFAULT '',
                 error_log TEXT NOT NULL DEFAULT '',
-                service_name TEXT NOT NULL DEFAULT ''
+                service_name TEXT NOT NULL DEFAULT '',
+                tokens_saved INTEGER NOT NULL DEFAULT 0,
+                phylax_actions TEXT NOT NULL DEFAULT '',
+                guardrail_rule TEXT NOT NULL DEFAULT '',
+                cached_tokens INTEGER NOT NULL DEFAULT 0,
+                task_outcome TEXT NOT NULL DEFAULT 'unknown',
+                tool_signature TEXT NOT NULL DEFAULT '',
+                prompt_preview TEXT NOT NULL DEFAULT '',
+                org_id TEXT NOT NULL DEFAULT 'default-org'
             );
             CREATE INDEX IF NOT EXISTS idx_requests_project_time
                 ON requests(project, created_at);
@@ -201,9 +222,93 @@ def initialize() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_sessions_user_id
                 ON sessions(user_id);
+
+            CREATE TABLE IF NOT EXISTS kill_switches (
+                scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'agent', 'model')),
+                scope_value TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 0,
+                reason TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (scope_type, scope_value)
+            );
+
+            CREATE TABLE IF NOT EXISTS learned_rules (
+                id TEXT PRIMARY KEY,
+                project TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                incident_type TEXT NOT NULL,
+                rule_text TEXT NOT NULL,
+                applied_policy TEXT NOT NULL DEFAULT 'DOWNGRADE',
+                trim_history INTEGER NOT NULL DEFAULT 1,
+                downgrade_model INTEGER NOT NULL DEFAULT 1,
+                source TEXT NOT NULL DEFAULT 'Vectorize Hindsight',
+                updated_at TEXT NOT NULL,
+                UNIQUE(project, agent_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_learned_rules_agent
+                ON learned_rules(agent_id, project);
+
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                key_prefix TEXT NOT NULL,
+                key_hash TEXT NOT NULL UNIQUE,
+                project TEXT NOT NULL DEFAULT 'Support-Bot',
+                agent_id TEXT NOT NULL DEFAULT '',
+                created_by TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                last_used_at TEXT,
+                revoked_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_api_keys_hash
+                ON api_keys(key_hash);
+
+            CREATE TABLE IF NOT EXISTS provider_secrets (
+                provider TEXT PRIMARY KEY,
+                ciphertext TEXT NOT NULL,
+                key_hint TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL,
+                updated_by TEXT NOT NULL DEFAULT ''
+            );
+
+            CREATE TABLE IF NOT EXISTS notification_channels (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                channel_type TEXT NOT NULL CHECK(channel_type IN ('slack', 'telegram', 'webhook', 'email')),
+                target TEXT NOT NULL,
+                secret TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                created_by TEXT NOT NULL DEFAULT ''
+            );
+
+            CREATE TABLE IF NOT EXISTS notification_logs (
+                id TEXT PRIMARY KEY,
+                channel_id TEXT NOT NULL,
+                channel_type TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                status TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_notification_logs_time
+                ON notification_logs(created_at);
+
+            CREATE TABLE IF NOT EXISTS organizations (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                slug TEXT NOT NULL UNIQUE,
+                plan TEXT NOT NULL DEFAULT 'pro',
+                created_at TEXT NOT NULL
+            );
             """
     )
     now = utc_now()
+    conn.execute(
+        "INSERT OR IGNORE INTO organizations(id, name, slug, plan, created_at) VALUES (?, ?, ?, ?, ?)",
+        ("default-org", "Default Workspace", "default-org", "enterprise", now),
+    )
     for project, amount in DEFAULT_BUDGETS.items():
         conn.execute(
             "INSERT OR IGNORE INTO budgets(project, limit_usd, updated_at) VALUES (?, ?, ?)",
@@ -218,10 +323,22 @@ def initialize() -> None:
         ("commit_msg", "TEXT NOT NULL DEFAULT ''"),
         ("error_log", "TEXT NOT NULL DEFAULT ''"),
         ("service_name", "TEXT NOT NULL DEFAULT ''"),
+        ("tokens_saved", "INTEGER NOT NULL DEFAULT 0"),
+        ("phylax_actions", "TEXT NOT NULL DEFAULT ''"),
+        ("guardrail_rule", "TEXT NOT NULL DEFAULT ''"),
+        ("cached_tokens", "INTEGER NOT NULL DEFAULT 0"),
+        ("task_outcome", "TEXT NOT NULL DEFAULT 'unknown'"),
+        ("tool_signature", "TEXT NOT NULL DEFAULT ''"),
+        ("prompt_preview", "TEXT NOT NULL DEFAULT ''"),
+        ("org_id", "TEXT NOT NULL DEFAULT 'default-org'"),
     ):
         if not conn.execute("PRAGMA table_info(requests)").fetchall() or \
                 column not in {row["name"] for row in conn.execute("PRAGMA table_info(requests)").fetchall()}:
             conn.execute(f"ALTER TABLE requests ADD COLUMN {column} {definition}")
+    for table in ("api_keys", "users"):
+        cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if cols and "org_id" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN org_id TEXT NOT NULL DEFAULT 'default-org'")
 
 
 def rows(sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
@@ -267,14 +384,24 @@ def record_request(record: dict[str, Any], conn: sqlite3.Connection | None = Non
         record.get("commit_msg", ""),
         record.get("error_log", ""),
         record.get("service_name", ""),
+        int(record.get("tokens_saved", 0)),
+        record.get("phylax_actions", ""),
+        record.get("guardrail_rule", ""),
+        int(record.get("cached_tokens", 0)),
+        record.get("task_outcome", "unknown"),
+        record.get("tool_signature", ""),
+        str(record.get("prompt_preview", ""))[:600],
+        str(record.get("org_id", "default-org") or "default-org"),
     )
     sql = """INSERT INTO requests(
         id, created_at, provider, project, user, agent_id, trace_id, deploy_version,
         deploy_sha, original_model, final_model, input_tokens, output_tokens, tokens,
         original_cost_usd, final_cost_usd, saved_usd, status, reason, incident_type,
         alert, prompt_hash, response_status, latency_ms, response_json,
-        commit_sha, commit_msg, error_log, service_name
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
+        commit_sha, commit_msg, error_log, service_name,
+        tokens_saved, phylax_actions, guardrail_rule,
+        cached_tokens, task_outcome, tool_signature, prompt_preview, org_id
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""
     if conn is not None:
         conn.execute(sql, values)
     else:
@@ -389,6 +516,8 @@ def update_request(request_id: str, fields: dict[str, Any]) -> None:
         "input_tokens", "output_tokens", "tokens", "original_cost_usd", "final_cost_usd",
         "saved_usd", "response_status", "latency_ms", "response_json", "status",
         "reason", "incident_type", "alert", "final_model",
+        "tokens_saved", "phylax_actions", "guardrail_rule",
+        "cached_tokens", "task_outcome", "tool_signature",
     }
     updates = {key: value for key, value in fields.items() if key in allowed}
     if "response" in fields:
@@ -421,6 +550,184 @@ def update_incident(incident_id: str, fields: dict[str, Any]) -> None:
         )
 
 
+def get_kill_switches() -> list[dict[str, Any]]:
+    return rows(
+        "SELECT scope_type, scope_value, active, reason, updated_at "
+        "FROM kill_switches ORDER BY CASE scope_type WHEN 'global' THEN 0 WHEN 'agent' THEN 1 ELSE 2 END, scope_value"
+    )
+
+
+def set_kill_switch(scope_type: str, scope_value: str, active: bool, reason: str = "") -> dict[str, Any]:
+    normalized_type = scope_type.strip().lower()
+    if normalized_type not in {"global", "agent", "model"}:
+        raise ValueError("scope_type must be 'global', 'agent', or 'model'")
+    normalized_value = "global" if normalized_type == "global" else scope_value.strip()
+    if normalized_type != "global" and not normalized_value:
+        raise ValueError(f"scope_value is required for scope_type='{normalized_type}'")
+    now = utc_now()
+    clean_reason = reason.strip() or (
+        f"{normalized_type.title()} kill switch engaged" if active else f"{normalized_type.title()} kill switch cleared"
+    )
+    with transaction() as conn:
+        conn.execute(
+            "INSERT INTO kill_switches(scope_type, scope_value, active, reason, updated_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(scope_type, scope_value) DO UPDATE SET "
+            "active=excluded.active, reason=excluded.reason, updated_at=excluded.updated_at",
+            (normalized_type, normalized_value, int(bool(active)), clean_reason, now),
+        )
+    return {
+        "scope_type": normalized_type,
+        "scope_value": normalized_value,
+        "active": bool(active),
+        "reason": clean_reason,
+        "updated_at": now,
+    }
+
+
+def get_active_kill_switch(agent_id: str, model: str) -> dict[str, Any] | None:
+    """Return the highest-priority active kill switch matching this request in sub-10ms."""
+    conn = connect()
+    row = conn.execute(
+        "SELECT scope_type, scope_value, active, reason, updated_at FROM kill_switches "
+        "WHERE active=1 AND ("
+        "  scope_type='global' "
+        "  OR (scope_type='agent' AND LOWER(scope_value)=LOWER(?)) "
+        "  OR (scope_type='model' AND LOWER(scope_value)=LOWER(?))"
+        ") "
+        "ORDER BY CASE scope_type WHEN 'global' THEN 0 WHEN 'agent' THEN 1 ELSE 2 END LIMIT 1",
+        (agent_id.strip(), model.strip()),
+    ).fetchone()
+    if not row:
+        return None
+    result = dict(row)
+    result["active"] = bool(result["active"])
+    return result
+
+
+def upsert_learned_rule(
+    *,
+    project: str,
+    agent_id: str,
+    incident_type: str,
+    rule_text: str,
+    applied_policy: str = "DOWNGRADE",
+    trim_history: bool = True,
+    downgrade_model: bool = True,
+    source: str = "Vectorize Hindsight",
+) -> dict[str, Any]:
+    now = utc_now()
+    rule_id = str(uuid4())
+    with transaction() as conn:
+        conn.execute(
+            "INSERT INTO learned_rules(id, project, agent_id, incident_type, rule_text, applied_policy, "
+            "trim_history, downgrade_model, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(project, agent_id) DO UPDATE SET "
+            "incident_type=excluded.incident_type, rule_text=excluded.rule_text, "
+            "applied_policy=excluded.applied_policy, trim_history=excluded.trim_history, "
+            "downgrade_model=excluded.downgrade_model, source=excluded.source, updated_at=excluded.updated_at",
+            (
+                rule_id,
+                project.strip(),
+                agent_id.strip(),
+                incident_type.strip(),
+                rule_text.strip(),
+                applied_policy.strip().upper(),
+                int(bool(trim_history)),
+                int(bool(downgrade_model)),
+                source,
+                now,
+            ),
+        )
+    return get_learned_rule(project, agent_id) or {
+        "id": rule_id,
+        "project": project,
+        "agent_id": agent_id,
+        "incident_type": incident_type,
+        "rule_text": rule_text,
+        "applied_policy": applied_policy,
+        "trim_history": bool(trim_history),
+        "downgrade_model": bool(downgrade_model),
+        "source": source,
+        "updated_at": now,
+    }
+
+
+def get_learned_rule(project: str, agent_id: str) -> dict[str, Any] | None:
+    row = one(
+        "SELECT * FROM learned_rules WHERE LOWER(project)=LOWER(?) AND LOWER(agent_id)=LOWER(?) LIMIT 1",
+        (project.strip(), agent_id.strip()),
+    )
+    if row is None:
+        row = one(
+            "SELECT * FROM learned_rules WHERE LOWER(agent_id)=LOWER(?) ORDER BY updated_at DESC LIMIT 1",
+            (agent_id.strip(),),
+        )
+    if row is None:
+        return None
+    row["trim_history"] = bool(row["trim_history"])
+    row["downgrade_model"] = bool(row["downgrade_model"])
+    return row
+
+
+def get_learned_rules() -> list[dict[str, Any]]:
+    items = rows("SELECT * FROM learned_rules ORDER BY updated_at DESC")
+    for item in items:
+        item["trim_history"] = bool(item["trim_history"])
+        item["downgrade_model"] = bool(item["downgrade_model"])
+    return items
+
+
+def create_organization(name: str, slug: str, plan: str = "pro") -> dict[str, Any]:
+    clean_name = " ".join(str(name or "").split())
+    clean_slug = str(slug or "").strip().lower()
+    if len(clean_name) < 2 or not clean_slug or not all(c.isalnum() or c == "-" for c in clean_slug):
+        raise ValueError("Organization requires a valid name and lowercase slug (letters, digits, hyphens).")
+    now = utc_now()
+    org_id = clean_slug
+    with transaction() as conn:
+        existing = conn.execute("SELECT id FROM organizations WHERE slug=? OR id=?", (clean_slug, org_id)).fetchone()
+        if existing:
+            raise ValueError(f"Organization '{clean_slug}' already exists.")
+        conn.execute(
+            "INSERT INTO organizations(id, name, slug, plan, created_at) VALUES (?, ?, ?, ?, ?)",
+            (org_id, clean_name, clean_slug, plan.strip().lower() or "pro", now),
+        )
+    return {"id": org_id, "name": clean_name, "slug": clean_slug, "plan": plan.strip().lower() or "pro", "created_at": now}
+
+
+def list_organizations() -> list[dict[str, Any]]:
+    initialize()
+    return rows("SELECT * FROM organizations ORDER BY created_at")
+
+
+def backend_info() -> dict[str, Any]:
+    """Return active persistence backend diagnostics."""
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    return {
+        "backend": "postgresql" if database_url.startswith(("postgres://", "postgresql://")) else "sqlite",
+        "path": str(DB_PATH.as_posix()) if not database_url else "DATABASE_URL configured",
+        "vercel": bool(os.getenv("VERCEL")),
+        "wal_mode": True,
+    }
+
+
+def export_snapshot() -> dict[str, Any]:
+    """Export non-sensitive governance state and telemetry for backup/audit."""
+    initialize()
+    return {
+        "exported_at": utc_now(),
+        "backend": backend_info(),
+        "budgets": get_budgets(),
+        "policies": get_policies(),
+        "kill_switches": get_kill_switches(),
+        "learned_rules": get_learned_rules(),
+        "deployments": rows("SELECT * FROM deployments ORDER BY created_at DESC LIMIT 500"),
+        "incidents": rows("SELECT * FROM incidents ORDER BY created_at DESC LIMIT 500"),
+        "requests_count": int((one("SELECT COUNT(*) AS cnt FROM requests") or {}).get("cnt", 0)),
+    }
+
+
 def reset() -> None:
     with transaction() as conn:
         conn.execute("DELETE FROM incidents")
@@ -428,6 +735,8 @@ def reset() -> None:
         conn.execute("DELETE FROM deployments")
         conn.execute("DELETE FROM agent_policies")
         conn.execute("DELETE FROM memory_entries")
+        conn.execute("DELETE FROM kill_switches")
+        conn.execute("DELETE FROM learned_rules")
         conn.execute("DELETE FROM budgets")
         conn.execute("DELETE FROM settings")
         now = utc_now()
@@ -449,6 +758,4 @@ def close_connections() -> None:
         conn.close()
     _connection_state.connection = None
     _connection_state.path = None
-
-
-initialize()
+    _initialized_paths.clear()

@@ -1,0 +1,14 @@
+{
+  "name": "@phylax/guardian-sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency JavaScript/TypeScript SDK for Phylax AI Symbiote & Cost Guardian",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.ts",
+  "exports": {
+    ".": {
+      "import": "./index.mjs",
+      "types": "./index.ts"
+    }
+  }
+}

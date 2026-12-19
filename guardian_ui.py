@@ -14,7 +14,7 @@ PURPLE = ("#dc89ff", "#7629ff")
 
 def brand() -> str:
     return f"""<div class="guardian-brand">{logo()}<div>
-        <strong>Guardian Controls</strong><span>AI Security &amp; Cost Guardian</span>
+        <strong>Phylax Symbiote</strong><span>AI Control &amp; Cost Guardian</span>
     </div></div>"""
 
 
@@ -32,9 +32,9 @@ def _heading(online: bool) -> str:
     return f"""<div class="hero {state}">
         {icon('signal')}
         <div class="hero-copy">
-          <h1>Intelligent AI Usage &amp; Cost Guardian</h1>
-          <div class="tagline">Memory-Driven FinOps &amp; DevOps Cost Agent
-            <span class="status-text"> &nbsp;•&nbsp; Guardian Status</span>
+          <h1>Phylax · AI Symbiote Control Layer</h1>
+          <div class="tagline">Hindsight Memory Steering &amp; FinOps Kill-Switch Proxy
+            <span class="status-text"> &nbsp;•&nbsp; Symbiote Status</span>
             <span class="live"><i class="lamp"></i>{mode}</span>
           </div>
         </div>
@@ -157,6 +157,7 @@ def _incident(item: dict | None, pending: bool) -> str:
         "deployment_cost_spike": "Deployment Cost Spike",
         "agent_policy_block": "Agent Policy Block",
         "budget_exceeded": "Budget Exceeded",
+        "kill_switch_triggered": "Kill Switch Triggered",
     }.get(item["incident_type"], "Incident")
     recalled = item.get("recalled_memory") or "Looking for previous resolutions…"
     fix = item.get("recommended_fix") or "Review the investigation below."
@@ -171,6 +172,85 @@ def _incident(item: dict | None, pending: bool) -> str:
           <span title="{escape(fix)}"><b>Recommended Fix</b> · {escape(fix)}</span></div>
       <a class="review" href="#review-fix" target="_self">{action} <span>✓</span></a>
     </section>"""
+
+
+def before_after_panel(history: list[dict], learned_rules: list[dict] | None = None) -> str:
+    """Render Run 1 (No Memory) vs Run 2 (Hindsight Symbiote Active) comparison cards."""
+    warm_runs = [
+        row for row in history
+        if "MEMORY_STEERED" in str(row.get("phylax_actions", "")) or row.get("guardrail_rule")
+    ]
+    warm = next(
+        (row for row in warm_runs if int(row.get("tokens_saved") or 0) > 0),
+        warm_runs[0] if warm_runs else None,
+    )
+    cold_candidates = [
+        row for row in history
+        if not row.get("guardrail_rule")
+        and "MEMORY_STEERED" not in str(row.get("phylax_actions", ""))
+        and row.get("status") != "KILLED"
+    ]
+    if warm:
+        cold = next(
+            (r for r in cold_candidates if r.get("agent_id") == warm.get("agent_id")),
+            cold_candidates[0] if cold_candidates else None,
+        )
+    else:
+        cold = cold_candidates[0] if cold_candidates else None
+
+    if cold:
+        cold_model = escape(str(cold.get("original_model") or "gpt-6.3-astra"))
+        cold_tokens = int(cold.get("input_tokens") or 0) + int(cold.get("output_tokens") or 0)
+        cold_cost = money(float(cold.get("original_cost_usd") or cold.get("final_cost_usd") or 0))
+        cold_status = escape(str(cold.get("status") or "ALLOWED"))
+        cold_agent = escape(str(cold.get("agent_id") or "refund-agent"))
+        cold_body = (
+            f'<div class="sym-row"><span>Agent / Model</span><b>{cold_agent} · {cold_model}</b></div>'
+            f'<div class="sym-row"><span>Tokens Sent</span><b>{cold_tokens:,} tokens</b></div>'
+            f'<div class="sym-row"><span>Request Cost</span><b class="sym-bad">{cold_cost}</b></div>'
+            f'<div class="sym-row"><span>Guardrail</span><span>None (Cold / Stateless)</span></div>'
+            f'<div class="sym-row"><span>Status</span><span class="flag {cold_status}">{cold_status}</span></div>'
+        )
+    else:
+        cold_body = '<div class="sym-empty">Run <code>python demo_agent.py --mode bloat</code> or a simulation to capture Run 1 (Cold).</div>'
+
+    if warm:
+        req_model = escape(str(warm.get("original_model") or "gpt-6.3-astra"))
+        routed_model = escape(str(warm.get("final_model") or "gemini-3.5-flash-lite"))
+        tokens_saved = int(warm.get("tokens_saved") or 0)
+        final_tokens = int(warm.get("input_tokens") or 0) + int(warm.get("output_tokens") or 0)
+        final_cost = money(float(warm.get("final_cost_usd") or 0))
+        saved_amt = float(warm.get("saved_usd") or 0)
+        orig_amt = float(warm.get("original_cost_usd") or 0)
+        pct = f"{(saved_amt / orig_amt * 100):.0f}%" if orig_amt > 0 else "—"
+        guardrail = escape(str(warm.get("guardrail_rule") or "Verified Hindsight guardrail active"))
+        actions = escape(str(warm.get("phylax_actions") or "MEMORY_STEERED"))
+        warm_body = (
+            f'<div class="sym-row"><span>Model Downgrade</span><b>{req_model} → {routed_model}</b></div>'
+            f'<div class="sym-row"><span>Tokens Trimmed</span><b class="sym-good">-{tokens_saved:,} saved ({final_tokens:,} sent)</b></div>'
+            f'<div class="sym-row"><span>Final Cost / Saved</span><b class="sym-good">{final_cost} · Saved {money(saved_amt)} ({pct})</b></div>'
+            f'<div class="sym-row"><span>Hindsight Guardrail</span><span class="sym-rule" title="{guardrail}">{guardrail}</span></div>'
+            f'<div class="sym-row"><span>x-phylax-actions</span><code>{actions}</code></div>'
+        )
+    else:
+        rule_count = len(learned_rules or [])
+        hint = (
+            f"{rule_count} verified rule(s) cached — run <code>python demo_agent.py --mode learned</code>."
+            if rule_count
+            else "Verify an incident to cache a Hindsight rule, then re-run to watch Phylax steer the request."
+        )
+        warm_body = f'<div class="sym-empty">{hint}</div>'
+
+    return f"""<div class="symbiote-compare">
+      <section class="panel compare-card compare-cold">
+        <div class="panel-heading">{icon('alert', '#ff8b8b', '#ef4444')}<h2>Run 1 · Before Memory (Cold)</h2></div>
+        {cold_body}
+      </section>
+      <section class="panel compare-card compare-warm">
+        <div class="panel-heading">{icon('check', *MINT)}<h2>Run 2 · Hindsight Symbiote Active (Warm)</h2></div>
+        {warm_body}
+      </section>
+    </div>"""
 
 
 def overview(metrics, forecasts, budgets, history, agents, latest, pending, online):

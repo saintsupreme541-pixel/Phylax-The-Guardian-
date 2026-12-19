@@ -1,0 +1,100 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("dm-sans.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+:root {
+  --guardian-font: "DM Sans", "Segoe UI", sans-serif;
+  --ink: #102922;
+  --muted: #5d706b;
+  --action: #00765b;
+  --action-hover: #005b46;
+  --rule: #dfe7e4;
+  --page: #f6f8f8;
+  --inset: clamp(14px, 1.45vw, 26px);
+  --art-size: 48%;
+}
+
+.welcome-art {
+  box-sizing: border-box;
+  position: fixed;
+  inset: var(--inset) auto var(--inset) var(--inset);
+  width: calc(var(--art-size) - var(--inset));
+  padding: clamp(30px, 3.4vw, 64px) clamp(32px, 4vw, 78px) clamp(38px, 6.3vh, 88px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #fff;
+  border-radius: 24px;
+  overflow: hidden;
+  font: 400 16px/1.5 var(--guardian-font);
+  background: linear-gradient(transparent 60%, #001c15a6 85%),
+    url("guardian.png") 50% 33% / 100% 100% no-repeat, #001b14;
+}
+
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 27px;
+  font-weight: 720;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.welcome-brand svg { width: 34px; height: 38px; }
+.welcome-copy { max-width: 470px; }
+.welcome-copy strong {
+  display: block;
+  font-size: clamp(36px, 3.6vw, 58px);
+  letter-spacing: -.052em;
+  line-height: 1.1;
+  font-weight: 600;
+}
+.welcome-copy span {
+  display: block;
+  margin-top: 15px;
+  color: #d1e4dd;
+  font-size: clamp(16px, 1.28vw, 20px);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.access-heading { font-family: var(--guardian-font); }
+.access-heading h1 {
+  font: 680 clamp(32px, 2.75vw, 42px)/1.16 var(--guardian-font);
+  color: var(--ink);
+  letter-spacing: -.048em;
+  padding: 0;
+  margin: 0;
+}
+.access-heading p {
+  font: 400 16px/1.5 var(--guardian-font);
+  color: var(--muted);
+  margin: 10px 0 0;
+}
+@media (min-aspect-ratio: 17/10) {
+  .welcome-art { background-size: cover, 100% auto; background-position: center, center 50%; }
+}
+@media (max-aspect-ratio: 13/10) {
+  .welcome-art { background-size: cover, auto 92%; background-position: center, center 32%; }
+}
+@media (max-width: 800px), (max-height: 580px) {
+  .welcome-art {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: clamp(132px, 29vw, 185px);
+    background-size: 100% 100%, auto 162%;
+    background-position: center, right -12px center;
+    background-image: linear-gradient(90deg, #001b14 38%, transparent 68%), url("guardian.png");
+    padding: 24px;
+    border-radius: 17px;
+  }
+  .welcome-brand { font-size: 21px; gap: 7px; }
+  .welcome-brand svg { width: 24px; height: 27px; }
+  .welcome-copy strong { font-size: clamp(20px, 5.6vw, 30px); }
+  .welcome-copy span { display: none; }
+}

@@ -1,0 +1,42 @@
+name: Phylax CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile Python modules
+        run: python -m py_compile *.py
+
+      - name: Verify Vercel serverless entrypoint import
+        env:
+          VERCEL: "1"
+        run: |
+          python -c "import sys, proxy, database; assert database.DB_PATH.as_posix() == '/tmp/guardian.db'; assert 'streamlit' not in sys.modules; assert 'altair' not in sys.modules; print('VERCEL import OK:', proxy.app.title)"
+
+      - name: Run pytest suite
+        env:
+          ALLOW_DEMO_LOGIN: "true"
+        run: pytest -v

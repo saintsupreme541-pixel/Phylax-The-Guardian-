@@ -1,1881 +1,268 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Phylax · AI Usage &amp; Cost Guardian</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg-canvas: #09090b;
-      --surface: #111114;
-      --surface-alt: #18181b;
-      --surface-hover: #1f1f24;
-      --border: #27272a;
-      --border-strong: #3f3f46;
-      --ink: #fafafa;
-      --ink-secondary: #d4d4d8;
-      --muted: #a1a1aa;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --emerald: #10b981;
-      --emerald-bg: rgba(16, 185, 129, 0.12);
-      --amber: #f59e0b;
-      --amber-bg: rgba(245, 158, 11, 0.12);
-      --red: #ef4444;
-      --red-bg: rgba(239, 68, 68, 0.12);
-      --radius-lg: 10px;
-      --radius-md: 8px;
-      --radius-sm: 6px;
-      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-    }
-
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; min-height: 100%; }
-    body {
-      background: var(--bg-canvas);
-      color: var(--ink);
-      font-family: var(--font-sans);
-      font-size: 13.5px;
-      line-height: 1.5;
-      color-scheme: dark;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    :is(button, a, input, select, textarea, summary):focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    .app-shell {
-      display: grid;
-      grid-template-columns: 280px minmax(0, 1fr);
-      min-height: 100vh;
-    }
-
-    /* Sidebar Rail */
-    .rail {
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      padding: 18px 16px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--border-strong) transparent;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand-mark {
-      width: 32px;
-      height: 32px;
-      border-radius: var(--radius-md);
-      background: var(--surface-alt);
-      border: 1px solid var(--border-strong);
-      display: grid;
-      place-items: center;
-      flex: none;
-      color: var(--ink);
-    }
-    .brand-title { font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; color: var(--ink); }
-    .brand-sub { font-size: 11.5px; color: var(--muted); }
-
-    .status-card {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .status-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12.5px;
-      font-weight: 500;
-      color: var(--ink);
-    }
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      flex: none;
-      background: var(--amber);
-    }
-    .dot.ok { background: var(--emerald); }
-    .dot.err { background: var(--red); }
-    .status-meta {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--muted);
-      word-break: break-word;
-    }
-
-    .rail-section {
-      border-top: 1px solid var(--border);
-      padding-top: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .rail-heading {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      margin: 0;
-    }
-
-    .control-field { display: flex; flex-direction: column; gap: 5px; }
-    .control-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .control-label strong {
-      font-family: var(--font-mono);
-      color: var(--ink);
-      font-weight: 500;
-    }
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-    input[type="number"], input[type="text"], select, textarea {
-      width: 100%;
-      background: var(--bg-canvas);
-      color: var(--ink);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      padding: 7px 10px;
-      font-family: inherit;
-      font-size: 13px;
-    }
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--accent);
-    }
-    textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--ink-secondary);
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 7px 12px;
-      cursor: pointer;
-      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-    }
-    .btn:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: var(--border-strong);
-      color: var(--ink);
-    }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-block { width: 100%; justify-content: flex-start; }
-
-    .btn-primary {
-      background: var(--ink);
-      border-color: var(--ink);
-      color: var(--bg-canvas);
-      font-weight: 600;
-    }
-    .btn-primary:hover:not(:disabled) {
-      background: #e4e4e7;
-      border-color: #e4e4e7;
-      color: var(--bg-canvas);
-    }
-
-    .btn-accent {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      font-weight: 600;
-    }
-    .btn-accent:hover:not(:disabled) {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-      color: #fff;
-    }
-
-    .sim-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex: none;
-      background: var(--muted);
-    }
-    .sim-dot.blue { background: var(--accent); }
-    .sim-dot.amber { background: var(--amber); }
-    .sim-dot.red { background: var(--red); }
-    .sim-dot.emerald { background: var(--emerald); }
-
-    details.sub-panel {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 8px 10px;
-    }
-    details.sub-panel summary {
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--ink-secondary);
-      user-select: none;
-    }
-    details.sub-panel[open] summary { margin-bottom: 10px; }
-
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12.5px;
-      color: var(--muted);
-      gap: 8px;
-      cursor: pointer;
-    }
-
-    /* Main Workspace */
-    .workspace {
-      padding: 22px 28px 40px;
-      max-width: 1480px;
-      width: 100%;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      min-width: 0;
-    }
-
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    .hero-block { min-width: 0; }
-    .hero-block h1 {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      color: var(--ink);
-    }
-    .hero-sub {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-top: 4px;
-      color: var(--muted);
-      font-size: 12.5px;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      border-radius: 999px;
-      padding: 2px 9px;
-      font-size: 11.5px;
-      font-weight: 500;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--ink-secondary);
-    }
-    .pill.ok { border-color: rgba(16, 185, 129, 0.35); background: var(--emerald-bg); color: #6ee7b7; }
-    .pill.warn { border-color: rgba(245, 158, 11, 0.35); background: var(--amber-bg); color: #fcd34d; }
-    .pill.err { border-color: rgba(239, 68, 68, 0.35); background: var(--red-bg); color: #fca5a5; }
-
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .stamp {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--muted);
-      padding: 6px 10px;
-      border-radius: var(--radius-sm);
-      background: var(--surface);
-      border: 1px solid var(--border);
-    }
-    .mobile-rail-btn { display: none; }
-
-    /* Banner */
-    .banner {
-      border-radius: var(--radius-md);
-      padding: 10px 14px;
-      font-size: 12.5px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--ink);
-    }
-    .banner.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); color: #a7f3d0; }
-    .banner.err { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.08); color: #fecaca; }
-    .banner.warn { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08); color: #fde68a; }
-    .banner[hidden] { display: none; }
-
-    /* KPI Strip */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 14px;
-    }
-    .kpi {
-      border-radius: var(--radius-lg);
-      padding: 16px 18px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      min-width: 0;
-    }
-    .kpi-title { font-size: 12.5px; font-weight: 500; color: var(--muted); }
-    .kpi-value {
-      font-size: 26px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.025em;
-      margin: 6px 0 4px;
-      color: var(--ink);
-      line-height: 1.15;
-    }
-    .kpi-meta {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .kpi-rate { font-family: var(--font-mono); font-weight: 500; color: var(--ink-secondary); }
-    .kpi-rate.positive { color: var(--emerald); }
-
-    /* Panels */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .grid-activity {
-      display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-      gap: 16px;
-    }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 16px 18px;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .panel.investigation {
-      border-left: 3px solid var(--amber);
-    }
-    .panel.investigation.clear {
-      border-left-color: var(--border);
-    }
-    .panel-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .panel-head h2 {
-      margin: 0;
-      font-size: 14.5px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      color: var(--ink);
-    }
-    .link-btn {
-      background: none;
-      border: none;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 2px 4px;
-    }
-    .link-btn:hover { color: var(--ink); }
-
-    /* Bar charts */
-    .bars { display: flex; flex-direction: column; gap: 10px; }
-    .bar-row {
-      display: grid;
-      grid-template-columns: 112px minmax(0, 1fr);
-      align-items: center;
-      gap: 10px;
-    }
-    .bar-name {
-      text-align: right;
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .bar-track {
-      height: 24px;
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      display: flex;
-      align-items: center;
-      padding-right: 8px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      background: var(--accent);
-      min-width: 2px;
-      transition: width 0.2s ease;
-    }
-    .agent-bars .bar-fill { background: #6366f1; }
-    .bar-val {
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--ink-secondary);
-      margin-left: 8px;
-      white-space: nowrap;
-    }
-
-    /* Tables */
-    .table-wrap {
-      overflow: auto;
-      max-height: 300px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      scrollbar-width: thin;
-      scrollbar-color: var(--border-strong) transparent;
-    }
-    .table-wrap.tall { max-height: 420px; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
-      text-align: left;
-    }
-    th {
-      position: sticky;
-      top: 0;
-      background: var(--surface-alt);
-      color: var(--muted);
-      font-weight: 500;
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-      z-index: 1;
-    }
-    td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      color: var(--ink-secondary);
-      vertical-align: top;
-    }
-    tbody tr:hover td { background: rgba(255, 255, 255, 0.02); }
-    tr:last-child td { border-bottom: 0; }
-    .mono { font-family: var(--font-mono); font-size: 11.5px; }
-    .empty-cell { text-align: center; padding: 28px 12px; color: var(--muted); }
-
-    .badge {
-      display: inline-block;
-      border-radius: 999px;
-      padding: 2px 8px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 500;
-      white-space: nowrap;
-      border: 1px solid transparent;
-    }
-    .badge.ALLOWED, .badge.VERIFIED, .badge.NORMAL {
-      background: var(--emerald-bg);
-      border-color: rgba(16, 185, 129, 0.3);
-      color: #6ee7b7;
-    }
-    .badge.BLOCKED, .badge.BLOCK {
-      background: var(--red-bg);
-      border-color: rgba(239, 68, 68, 0.3);
-      color: #fca5a5;
-    }
-    .badge.DOWNGRADED, .badge.DOWNGRADE, .badge.FLAGGED, .badge.OPEN {
-      background: var(--amber-bg);
-      border-color: rgba(245, 158, 11, 0.3);
-      color: #fcd34d;
-    }
-    .badge.DISMISSED {
-      background: var(--surface-alt);
-      border-color: var(--border-strong);
-      color: var(--muted);
-    }
-
-    /* Investigation & Review Box */
-    .alert-box {
-      background: var(--red-bg);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      border-radius: var(--radius-sm);
-      padding: 9px 12px;
-      font-size: 12.5px;
-      color: #fecaca;
-    }
-    .finding-block {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 9px 12px;
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .finding-block strong {
-      display: block;
-      margin-bottom: 3px;
-      color: var(--ink);
-      font-size: 11.5px;
-      font-weight: 600;
-    }
-    .form-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-
-    /* Comparison cards */
-    .compare-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      margin-top: 4px;
-    }
-    .compare-card {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 12px;
-      font-size: 12.5px;
-    }
-    .compare-card h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
-    .compare-card pre {
-      margin: 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--ink-secondary);
-    }
-
-    /* Tabs */
-    .tabs {
-      display: flex;
-      gap: 4px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 8px;
-      flex-wrap: wrap;
-    }
-    .tab-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 6px 11px;
-      border-radius: var(--radius-sm);
-      cursor: pointer;
-    }
-    .tab-btn:hover { color: var(--ink); background: var(--surface-alt); }
-    .tab-btn.active {
-      background: var(--surface-alt);
-      border-color: var(--border-strong);
-      color: var(--ink);
-    }
-    .tab-pane[hidden] { display: none; }
-
-    .incident-card {
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--bg-canvas);
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .incident-list { display: flex; flex-direction: column; gap: 8px; }
-
-    /* Auth Gate */
-    .auth-gate {
-      min-height: 100vh;
-      background: #0b0f17;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
-    }
-    .auth-gate[hidden], .app-shell[hidden] { display: none; }
-    .auth-card {
-      width: 100%;
-      max-width: 440px;
-      background: #131822;
-      border: 1px solid #252c3b;
-      border-radius: 12px;
-      padding: 26px 26px 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .auth-header { display: flex; align-items: center; gap: 12px; }
-    .auth-header h1 { margin: 0; font-size: 18px; font-weight: 600; color: #f8fafc; line-height: 1.25; }
-    .auth-header p { margin: 3px 0 0; font-size: 12.5px; color: #94a3b8; }
-    .auth-tabs {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
-      background: #0b0f17;
-      padding: 4px;
-      border-radius: 8px;
-      border: 1px solid #252c3b;
-    }
-    .auth-tab {
-      background: transparent;
-      border: 0;
-      color: #94a3b8;
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 7px 10px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .auth-tab.active { background: #1e293b; color: #f8fafc; }
-    .auth-form { display: flex; flex-direction: column; gap: 11px; }
-    .auth-form[hidden] { display: none; }
-    .auth-hint { font-size: 11.5px; color: #94a3b8; margin: 0; }
-    .btn-emerald {
-      background: #10b981;
-      border-color: #10b981;
-      color: #052e16;
-      font-weight: 600;
-    }
-    .btn-emerald:hover:not(:disabled) {
-      background: #34d399;
-      border-color: #34d399;
-      color: #052e16;
-    }
-    .auth-error {
-      background: var(--red-bg);
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      color: #fecaca;
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-size: 12.5px;
-    }
-    .auth-error[hidden] { display: none; }
-    .user-card {
-      background: var(--bg-canvas);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .user-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .user-email {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--muted);
-      word-break: break-all;
-    }
-
-    @media (max-width: 1080px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2, .grid-activity, .compare-grid { grid-template-columns: 1fr; }
-    }
-
-    @media (max-width: 860px) {
-      .app-shell { grid-template-columns: 1fr; }
-      .rail {
-        position: fixed;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        width: min(300px, 88vw);
-        z-index: 40;
-        transform: translateX(-105%);
-        transition: transform 0.2s ease;
-        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
-      }
-      .rail.open { transform: translateX(0); }
-      .mobile-rail-btn { display: inline-flex; }
-      .workspace { padding: 16px 14px 32px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition: none !important; animation: none !important; }
-    }
-  </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phylax | AI Cost Guardian</title>
+  <link rel="icon" href="/app/static/mark.svg">
+  <link rel="preload" href="/app/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app/static/identity.css">
+  <link rel="stylesheet" href="/app/static/dashboard.css">
+  <script src="/app/static/dashboard.js" defer></script>
 </head>
 <body>
-  <section class="auth-gate" id="auth-screen" hidden>
-    <div class="auth-card">
-      <div class="auth-header">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-        </div>
-        <div>
-          <h1>Intelligent AI Usage &amp; Cost Guardian</h1>
-          <p>Sign in to monitor spend, policies, and Hindsight memory</p>
-        </div>
+  <main class="auth-screen" id="auth-screen" hidden>
+    <!-- welcome -->
+    <section class="access">
+      <div class="access-heading">
+        <h1 id="auth-title">Welcome back</h1>
+        <p id="auth-description">Sign in to your Phylax workspace.</p>
       </div>
-
-      <div class="auth-tabs" role="tablist">
-        <button class="auth-tab active" data-auth-tab="signin" type="button">Sign In</button>
-        <button class="auth-tab" data-auth-tab="signup" type="button">Create Account</button>
-      </div>
-
-      <div class="auth-error" id="auth-error" hidden></div>
-
+      <div class="auth-error" role="alert" id="auth-error" hidden></div>
       <form class="auth-form" id="auth-signin-form">
         <div class="control-field">
-          <label class="control-label" for="signin-email"><span>Work Email</span></label>
-          <input id="signin-email" type="email" autocomplete="email" placeholder="name@company.com" required />
+          <label for="signin-email">Work email</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#mail"/></svg>
+            <input id="signin-email" type="email" autocomplete="username" placeholder="you@company.com" required>
+          </div>
         </div>
         <div class="control-field">
-          <label class="control-label" for="signin-password"><span>Password</span></label>
-          <input id="signin-password" type="password" autocomplete="current-password" required />
+          <label for="signin-password">Password</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#lock"/></svg>
+            <input id="signin-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <button class="icon-btn reveal" type="button" aria-label="Show password" aria-controls="signin-password"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#eye"/></svg></button>
+          </div>
         </div>
-        <button class="btn btn-emerald btn-block" style="justify-content:center;" type="submit" id="signin-submit-btn">Sign In</button>
+        <button class="btn btn-primary" type="submit" id="signin-submit-btn">Sign in <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#right"/></svg></button>
       </form>
-
       <form class="auth-form" id="auth-signup-form" hidden>
         <div class="control-field">
-          <label class="control-label" for="signup-name"><span>Full Name</span></label>
-          <input id="signup-name" type="text" autocomplete="name" placeholder="Alex Rivera" required />
-        </div>
-        <div class="control-field">
-          <label class="control-label" for="signup-email"><span>Work Email</span></label>
-          <input id="signup-email" type="email" autocomplete="email" placeholder="alex@company.com" required />
-        </div>
-        <div class="control-field">
-          <label class="control-label" for="signup-password"><span>Password</span></label>
-          <input id="signup-password" type="password" autocomplete="new-password" required />
-        </div>
-        <div class="control-field">
-          <label class="control-label" for="signup-confirm"><span>Confirm Password</span></label>
-          <input id="signup-confirm" type="password" autocomplete="new-password" required />
-        </div>
-        <p class="auth-hint">Minimum 8 characters, with at least one letter and one number.</p>
-        <button class="btn btn-emerald btn-block" style="justify-content:center;" type="submit" id="signup-submit-btn">Create Account</button>
-      </form>
-
-      <button class="btn btn-block" style="justify-content:center;" id="demo-workspace-btn" type="button" hidden>Continue with Demo Workspace</button>
-    </div>
-  </section>
-
-  <div class="app-shell" id="app-shell" hidden>
-    <aside class="rail" id="rail" aria-label="Guardian controls">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-        </div>
-        <div>
-          <div class="brand-title">Phylax Guardian</div>
-          <div class="brand-sub">AI FinOps &amp; Policy Proxy</div>
-        </div>
-      </div>
-
-      <div class="user-card" id="user-card" hidden>
-        <div class="user-card-top">
-          <strong id="user-name" style="font-size:13px;color:var(--ink);">Signed In</strong>
-          <span class="badge NORMAL" id="user-role">ENGINEER</span>
-        </div>
-        <div class="user-email" id="user-email"></div>
-        <button class="btn btn-block" style="justify-content:center;padding:5px 10px;font-size:12px;" id="sign-out-btn" type="button">Sign Out</button>
-      </div>
-
-      <div class="status-card" id="hindsight-card">
-        <div class="status-row">
-          <span class="dot" id="hindsight-lamp"></span>
-          <span id="hindsight-label">Checking Hindsight Cloud…</span>
-        </div>
-        <div class="status-meta" id="hindsight-meta">Bank: cost-guardian-ops</div>
-      </div>
-
-      <section class="rail-section">
-        <h2 class="rail-heading">Budget &amp; Loop Guardrails</h2>
-        <div class="control-field">
-          <label class="control-label" for="support-budget-range">
-            <span>Support-Bot budget</span>
-            <strong id="support-budget-val">$5.00</strong>
-          </label>
-          <input id="support-budget-range" type="range" min="0.1" max="15" step="0.1" value="5" />
-        </div>
-        <div class="control-field">
-          <label class="control-label" for="max-steps-range">
-            <span>Max loop steps</span>
-            <strong id="max-steps-val">4</strong>
-          </label>
-          <input id="max-steps-range" type="range" min="1" max="15" step="1" value="4" />
-        </div>
-        <details class="sub-panel">
-          <summary>All project budgets</summary>
-          <div id="all-budgets-fields" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </details>
-        <button class="btn btn-primary btn-block" style="justify-content:center;" id="save-guardrails-btn" type="button">Save guardrails</button>
-      </section>
-
-      <section class="rail-section">
-        <h2 class="rail-heading">Simulations</h2>
-        <button class="btn btn-block" data-sim="normal" type="button"><span class="sim-dot blue"></span>Send Normal Traffic</button>
-        <button class="btn btn-block" data-sim="runaway_loop" type="button"><span class="sim-dot amber"></span>Simulate Runaway Loop</button>
-        <button class="btn btn-block" data-sim="bad_deploy" type="button"><span class="sim-dot red"></span>Simulate Bad Deploy</button>
-        <button class="btn btn-block" data-sim="learning_curve" id="learning-btn" type="button"><span class="sim-dot emerald"></span>2-Step Learning Curve</button>
-        <details class="sub-panel">
-          <summary>More scenarios</summary>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <button class="btn btn-block" data-sim="budget_burst" type="button">Budget Burst</button>
-            <button class="btn btn-block" data-sim="policy_test" type="button">Test Refund-Agent Policy</button>
+          <label for="signup-name">Full name</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#user"/></svg>
+            <input id="signup-name" type="text" autocomplete="name" placeholder="Alex Rivera" required>
           </div>
+        </div>
+        <div class="control-field">
+          <label for="signup-email">Work email</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#mail"/></svg>
+            <input id="signup-email" type="email" autocomplete="email" placeholder="you@company.com" required>
+          </div>
+        </div>
+        <div class="control-field">
+          <label for="signup-password">Password</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#lock"/></svg>
+            <input id="signup-password" type="password" autocomplete="new-password" placeholder="Create a password" required>
+            <button class="icon-btn reveal" type="button" aria-label="Show password" aria-controls="signup-password"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#eye"/></svg></button>
+          </div>
+        </div>
+        <small>Use at least 8 characters, including a letter and a number.</small>
+        <div class="control-field">
+          <label for="signup-confirm">Confirm password</label>
+          <div class="with-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#lock"/></svg>
+            <input id="signup-confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required>
+            <button class="icon-btn reveal" type="button" aria-label="Show password" aria-controls="signup-confirm"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#eye"/></svg></button>
+          </div>
+        </div>
+        <button class="btn btn-primary" type="submit" id="signup-submit-btn">Create account <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#right"/></svg></button>
+      </form>
+      <div id="demo-option" hidden>
+        <div class="separator">or</div>
+        <button class="btn" id="demo-workspace-btn" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#play"/></svg> Explore demo workspace</button>
+      </div>
+      <div class="switch-auth"><span id="switch-copy">Don’t have an account?</span>
+        <button class="link-btn" id="switch-auth-btn" type="button">Create account</button>
+      </div>
+    </section>
+  </main>
+  <div class="app-shell" id="app-shell" hidden>
+    <button id="scrim" aria-label="Close menu" tabindex="-1" hidden></button>
+    <aside class="rail" id="rail" aria-label="Workspace">
+      <a class="brand" href="#overview">
+        <img src="/app/static/mark.svg" alt="" width="35" height="39">
+        <div>Phylax<small>AI Cost Guardian</small></div>
+      </a>
+      <nav>
+        <a href="#overview" data-page="overview"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#grid"/></svg> Overview</a>
+        <a href="#telemetry" data-page="telemetry"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#signal"/></svg> Requests</a>
+        <a href="#incidents" data-page="incidents"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#alert"/></svg> Incidents<span id="open-count" hidden></span></a>
+        <a href="#deployments" data-page="deployments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#stack"/></svg> Deployments</a>
+        <a href="#memory" data-page="memory"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#brain"/></svg> Hindsight memory</a>
+        <hr><a href="#forecasts" data-page="forecasts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#sliders"/></svg> Budgets &amp; policies</a>
+        <a href="#traffic" data-page="traffic"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#pause"/></svg> Traffic controls</a>
+        <a href="#groq" data-page="groq"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#lab"/></svg> Groq test</a>
+      </nav>
+      <div class="rail-bottom">
+        <a href="/docs" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#book"/></svg> API docs <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#upRight"/></svg></a>
+        <details id="hindsight-card">
+          <summary><span class="dot" id="hindsight-lamp"></span><span id="hindsight-label">Checking Hindsight…</span></summary>
+          <small id="hindsight-meta"></small>
         </details>
-      </section>
-
-      <section class="rail-section">
-        <label class="toggle-row" for="auto-refresh-toggle">
-          <span>Auto-refresh (5s)</span>
-          <input id="auto-refresh-toggle" type="checkbox" />
-        </label>
-        <button class="btn btn-block" id="reset-demo-btn" type="button">Reset demo state</button>
-      </section>
+        <div class="user" id="user-card" hidden>
+          <span class="avatar" id="initials"></span>
+          <div><strong id="user-name"></strong><small id="user-role"></small></div>
+          <button class="icon-btn" type="button" id="sign-out-btn" title="Sign out" aria-label="Sign out"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#logout"/></svg></button>
+        </div>
+      </div>
     </aside>
 
-    <main class="workspace">
+    <main class="workspace" id="workspace">
       <header class="topbar">
-        <div class="hero-block">
-          <h1>AI Usage &amp; Cost Guardian</h1>
-          <div class="hero-sub">
-            <span>Real-time LLM spend governance, loop detection, and Hindsight Cloud remediation</span>
-            <span class="pill" id="proxy-pill">Proxy Online</span>
-            <span class="pill" id="groq-pill">Groq</span>
-          </div>
-        </div>
+        <button class="icon-btn" id="toggle-rail-btn" aria-label="Menu" aria-expanded="false" aria-controls="rail"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#menu"/></svg></button>
+        <h1 id="page-title" tabindex="-1">Overview</h1>
         <div class="topbar-actions">
-          <button class="btn mobile-rail-btn" id="toggle-rail-btn" type="button">Controls</button>
-          <button class="btn" id="refresh-btn" type="button">Refresh</button>
-          <a class="btn" href="/docs" style="text-decoration:none;">API Docs</a>
-          <span class="stamp" id="last-updated">Updating…</span>
+          <label class="auto"><input id="auto-refresh-toggle" type="checkbox">Auto-refresh <span>5s</span></label>
+          <button class="btn" id="refresh-btn" aria-label="Refresh data" title="Refresh data"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#refresh"/></svg></button>
+          <button class="btn btn-primary" id="simulate-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#play"/></svg> Simulate<span> traffic</span></button>
         </div>
       </header>
-
-      <div class="banner" id="status-banner" hidden>
-        <span id="status-banner-text"></span>
-        <button class="link-btn" id="dismiss-banner-btn" type="button">Dismiss</button>
+      <div class="meta"><span class="dot" id="proxy-lamp"></span><span id="proxy-pill">Checking proxy…</span>
+        <span id="feed-mode-pill"></span><span id="last-updated"></span>
       </div>
+      <div class="banner" id="status-banner" role="status" hidden>
+        <span id="status-banner-text"></span>
+        <button class="icon-btn" aria-label="Dismiss notification" id="dismiss-banner-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#close"/></svg></button>
+      </div>
+      <a class="banner warn" href="#traffic" id="halted" hidden></a>
 
-      <section class="kpi-grid" aria-label="Key metrics">
-        <article class="kpi">
-          <div class="kpi-title">Total Spent</div>
-          <div class="kpi-value" id="kpi-spent">$0.00</div>
-          <div class="kpi-meta"><span class="kpi-rate" id="kpi-spent-rate">0.0%</span><span>of project budgets</span></div>
-        </article>
-        <article class="kpi">
-          <div class="kpi-title">Money Saved</div>
-          <div class="kpi-value" id="kpi-saved">$0.00</div>
-          <div class="kpi-meta"><span class="kpi-rate positive" id="kpi-saved-rate">0.0%</span><span>of potential spend</span></div>
-        </article>
-        <article class="kpi">
-          <div class="kpi-title">Blocked Requests</div>
-          <div class="kpi-value" id="kpi-blocked">0</div>
-          <div class="kpi-meta"><span class="kpi-rate" id="kpi-blocked-rate">0.0%</span><span id="kpi-requests-count">of 0 requests</span></div>
-        </article>
-        <article class="kpi">
-          <div class="kpi-title">Support-Bot Runway</div>
-          <div class="kpi-value" id="kpi-forecast">Safe</div>
-          <div class="kpi-meta"><span>Projected budget time remaining</span></div>
-        </article>
+      <section class="page" id="tab-overview">
+        <div class="kpis panel">
+          <div class="kpi">
+            <div class="kpi-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#wallet"/></svg> Total spend</div>
+            <strong id="kpi-spent">—</strong>
+            <small><b id="kpi-spent-rate"></b> of total budget</small>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#coins"/></svg> Cost saved</div>
+            <strong id="kpi-saved">—</strong>
+            <small><b id="kpi-saved-rate"></b> of potential cost</small>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#signal"/></svg> Total requests</div>
+            <strong id="kpi-requests">—</strong>
+            <small><b id="kpi-tokens"></b> tokens saved</small>
+          </div>
+          <div class="kpi">
+            <div class="kpi-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#shield"/></svg> Blocked requests</div>
+            <strong id="kpi-blocked">—</strong>
+            <small><b id="kpi-blocked-rate"></b> of requests</small>
+          </div>
+        </div>
+        <div class="breakdown">
+          <article class="panel trend">
+            <div class="panel-head">
+              <h2>Spend over time</h2>
+              <select id="range" aria-label="Number of recent requests to plot">
+                <option value="25">Last 25 requests</option>
+                <option value="100">Last 100 requests</option>
+                <option value="500" selected>Last 500 requests</option>
+              </select>
+            </div>
+            <div class="legend" id="legend"></div>
+            <div id="chart"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-head"><h2>Project budgets</h2><a href="#forecasts">View all</a></div>
+            <div id="project-bars"></div>
+          </article>
+        </div>
+        <div class="breakdown">
+          <article class="panel">
+            <div class="panel-head"><h2>Recent requests</h2><a href="#telemetry">View all</a></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Agent</th><th>Provider</th><th>Tokens</th><th>Cost</th><th>Status</th></tr></thead>
+              <tbody id="feed-body"></tbody>
+            </table></div>
+          </article>
+          <article class="panel">
+            <div class="panel-head"><h2>Spend by agent</h2><a href="#forecasts">Policies</a></div>
+            <small id="agent-sample"></small>
+            <div id="agent-bars"></div>
+          </article>
+        </div>
       </section>
-
-      <section class="grid-2" aria-label="Spend breakdown">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Spend by Project</h2>
-            <button class="link-btn" id="toggle-project-details" type="button">Details</button>
-          </div>
-          <div class="bars" id="project-bars"></div>
-          <div class="table-wrap" id="project-details-wrap" hidden>
-            <table>
-              <thead><tr><th>Project</th><th>Requests</th><th>Spend</th><th>Budget</th></tr></thead>
-              <tbody id="project-details-body"></tbody>
-            </table>
-          </div>
-        </article>
-
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Spend by AI Agent</h2>
-            <button class="link-btn" id="toggle-agent-details" type="button">Details</button>
-          </div>
-          <div class="bars agent-bars" id="agent-bars"></div>
-          <div class="table-wrap" id="agent-details-wrap" hidden>
-            <table>
-              <thead><tr><th>AI Agent</th><th>Requests</th><th>Spend</th><th>Policy</th></tr></thead>
-              <tbody id="agent-details-body"></tbody>
-            </table>
-          </div>
-        </article>
-      </section>
-
-      <section class="grid-activity" aria-label="Live activity and incident investigation">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Live Request Feed</h2>
-            <span class="pill" id="feed-mode-pill">Mock Upstream</span>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Provider</th><th>Agent</th><th>Deploy</th><th>Tokens</th><th>Cost</th><th>Status</th></tr>
-              </thead>
-              <tbody id="feed-body">
-                <tr><td colspan="6" class="empty-cell">Loading requests…</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-
-        <article class="panel investigation clear" id="investigation-panel">
-          <div class="panel-head">
-            <h2>Hindsight Incident Investigation</h2>
-            <span class="pill" id="investigation-source">Ready</span>
-          </div>
+      <section class="page" id="tab-incidents" hidden>
+        <article class="panel" id="investigation-panel">
+          <div class="panel-head"><h2>Investigation</h2><span class="pill" id="investigation-source"></span></div>
           <div id="investigation-content"></div>
         </article>
+        <article class="panel">
+          <div class="panel-head"><h2>Incident history</h2></div>
+          <div id="incident-history"></div>
+        </article>
       </section>
-
-      <section class="panel" aria-label="Operational tables and tools">
-        <div class="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="incidents" type="button">Incidents</button>
-          <button class="tab-btn" data-tab="deployments" type="button">Deployments</button>
-          <button class="tab-btn" data-tab="memory" type="button">Hindsight Memory</button>
-          <button class="tab-btn" data-tab="forecasts" type="button">Forecasts &amp; Policies</button>
-          <button class="tab-btn" data-tab="groq" type="button">Live Groq Test</button>
-          <button class="tab-btn" data-tab="telemetry" type="button">Telemetry Ledger</button>
-        </div>
-
-        <div class="tab-pane" id="tab-incidents"></div>
-        <div class="tab-pane" id="tab-deployments" hidden></div>
-        <div class="tab-pane" id="tab-memory" hidden></div>
-        <div class="tab-pane" id="tab-forecasts" hidden></div>
-        <div class="tab-pane" id="tab-groq" hidden>
-          <form id="groq-test-form" style="display:flex;flex-direction:column;gap:10px;max-width:720px;">
-            <div class="grid-2">
-              <div class="control-field">
-                <label class="control-label" for="groq-project"><span>Project</span></label>
-                <select id="groq-project"></select>
-              </div>
-              <div class="control-field">
-                <label class="control-label" for="groq-agent"><span>Agent ID</span></label>
-                <input id="groq-agent" type="text" value="groq-test-agent" />
-              </div>
+      <section class="page panel" id="tab-deployments" hidden></section>
+      <section class="page panel" id="tab-memory" hidden></section>
+      <section class="page" id="tab-forecasts" hidden>
+        <form class="panel" id="guardrails">
+          <div class="panel-head"><h2>Guardrails</h2><button id="save-guardrails-btn" class="btn btn-primary">Save guardrails</button></div>
+          <div class="grid-2">
+            <div class="control-field">
+              <label for="support-budget-range">Support-Bot budget <strong id="support-budget-val"></strong></label>
+              <input id="support-budget-range" type="range" min="0.1" max="15" step="0.1">
             </div>
             <div class="control-field">
-              <label class="control-label" for="groq-prompt"><span>Prompt</span></label>
-              <textarea id="groq-prompt">Estimate the cost of a support-agent retry storm.</textarea>
+              <label for="max-steps-range">Max loop steps <strong id="max-steps-val"></strong></label>
+              <input id="max-steps-range" type="range" min="1" max="100" step="1">
             </div>
-            <div>
-              <button class="btn btn-accent" type="submit" id="groq-submit-btn">Send live Groq prompt</button>
+          </div>
+          <div id="all-budgets-fields"></div>
+        </form>
+        <div id="forecast-table"></div>
+      </section>
+      <section class="page" id="tab-traffic" hidden>
+        <article class="panel">
+          <div class="panel-head"><h2>Kill switches</h2></div>
+          <p>Pause requests before they reach a provider. Paused traffic stays blocked until you resume it.</p>
+          <div id="switches"></div>
+        </article>
+        <article class="panel" id="admin-tools" hidden>
+          <div class="panel-head"><h2>Demo data</h2><button class="btn danger" id="reset-demo-btn">Reset demo</button></div>
+          <p>Clear the demo workspace and restore the default budgets and policies.</p>
+        </article>
+      </section>
+      <section class="page panel" id="tab-groq" hidden>
+        <div class="panel-head"><h2>Test a live prompt</h2><span id="groq-pill" class="pill"></span></div>
+        <form id="groq-test-form">
+          <div class="grid-2">
+            <div class="control-field">
+              <label for="groq-project">Project</label>
+              <select id="groq-project"></select>
             </div>
-          </form>
-          <div id="groq-result" style="margin-top:12px;"></div>
+            <div class="control-field">
+              <label for="groq-agent">Agent ID</label>
+              <input id="groq-agent" type="text" value="groq-test-agent" required>
+            </div>
+          </div>
+          <div class="control-field">
+            <label for="groq-prompt">Prompt</label>
+            <textarea id="groq-prompt" required>Estimate the cost of a support-agent retry storm.</textarea>
+          </div>
+          <button class="btn btn-primary" type="submit" id="groq-submit-btn">Send live Groq prompt</button>
+        </form>
+        <div id="groq-result" role="status"></div>
+      </section>
+      <section class="page panel" id="tab-telemetry" hidden>
+        <div class="panel-head">
+          <h2>Request history</h2>
+          <input type="search" id="request-search" placeholder="Search requests" aria-label="Search recent requests">
         </div>
-        <div class="tab-pane" id="tab-telemetry" hidden></div>
+        <div id="ledger"></div>
       </section>
     </main>
   </div>
 
-  <script>
-    const state = {
-      data: null,
-      user: null,
-      token: localStorage.getItem("phylax_token") || "",
-      authConfig: { require_api_auth: true, allow_demo_login: false },
-      busy: false,
-      activeTab: "incidents",
-      compareResult: null,
-      autoTimer: null,
-    };
-
-    const $ = (id) => document.getElementById(id);
-
-    function canEdit() {
-      if (!state.authConfig.require_api_auth && !state.user) return true;
-      const role = String(state.user?.role || "").toLowerCase();
-      return role === "engineer" || role === "admin";
-    }
-
-    function isAdmin() {
-      if (!state.authConfig.require_api_auth && !state.user) return true;
-      return String(state.user?.role || "").toLowerCase() === "admin";
-    }
-
-    function showAuthError(msg) {
-      const box = $("auth-error");
-      if (!msg) {
-        box.hidden = true;
-        box.textContent = "";
-      } else {
-        box.textContent = msg;
-        box.hidden = false;
-      }
-    }
-
-    function setSession(token, user) {
-      state.token = token || "";
-      state.user = user || null;
-      if (state.token) {
-        localStorage.setItem("phylax_token", state.token);
-      } else {
-        localStorage.removeItem("phylax_token");
-      }
-    }
-
-    function showScreen(authenticated) {
-      $("auth-screen").hidden = authenticated;
-      $("app-shell").hidden = !authenticated;
-      if (!authenticated && state.autoTimer) {
-        clearInterval(state.autoTimer);
-        state.autoTimer = null;
-        $("auto-refresh-toggle").checked = false;
-      }
-    }
-
-    function esc(value) {
-      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      }[ch]));
-    }
-
-    function money(val) {
-      const num = Number(val || 0);
-      if (num > 0 && num < 0.01) return "$" + num.toFixed(4);
-      return "$" + num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    function pct(part, total) {
-      if (!total) return "0.0%";
-      return ((part / total) * 100).toFixed(1) + "%";
-    }
-
-    function showBanner(text, kind = "ok") {
-      const banner = $("status-banner");
-      banner.className = "banner " + kind;
-      $("status-banner-text").textContent = text;
-      banner.hidden = false;
-    }
-
-    function applyPermissions() {
-      const editAllowed = canEdit();
-      const adminAllowed = isAdmin();
-      document.querySelectorAll("button[data-sim], #save-guardrails-btn, #groq-submit-btn").forEach((btn) => {
-        btn.disabled = state.busy || !editAllowed;
-      });
-      $("support-budget-range").disabled = !editAllowed;
-      $("max-steps-range").disabled = !editAllowed;
-      $("reset-demo-btn").disabled = state.busy || !adminAllowed;
-    }
-
-    function setBusy(flag) {
-      state.busy = flag;
-      applyPermissions();
-    }
-
-    async function apiFetch(url, options = {}) {
-      const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-      if (state.token && !headers.Authorization) {
-        headers.Authorization = "Bearer " + state.token;
-      }
-      const res = await fetch(url, { ...options, headers });
-      const text = await res.text();
-      let json = null;
-      try { json = text ? JSON.parse(text) : null; } catch {}
-      if (res.status === 401 && !url.startsWith("/api/auth/login") && !url.startsWith("/api/auth/register")) {
-        setSession("", null);
-        showScreen(false);
-      }
-      if (!res.ok) {
-        const detail = json && (json.detail || json.error?.message || json.error) || text || res.statusText;
-        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
-      }
-      return json;
-    }
-
-    async function loadState() {
-      try {
-        const data = await apiFetch("/api/state");
-        state.data = data;
-        render();
-      } catch (err) {
-        showBanner("Failed to load Guardian state: " + err.message, "err");
-      }
-    }
-
-    async function bootstrapAuth() {
-      try {
-        state.authConfig = await apiFetch("/api/auth/config");
-      } catch {
-        state.authConfig = { require_api_auth: true, allow_demo_login: false };
-      }
-      $("demo-workspace-btn").hidden = !state.authConfig.allow_demo_login;
-
-      if (state.token) {
-        try {
-          const me = await apiFetch("/api/auth/me");
-          state.user = me.user;
-          showScreen(true);
-          await loadState();
-          return;
-        } catch {
-          setSession("", null);
-        }
-      }
-
-      if (!state.authConfig.require_api_auth) {
-        showScreen(true);
-        await loadState();
-        return;
-      }
-      showScreen(false);
-    }
-
-    function isLearningStart(inc) {
-      if (!inc) return false;
-      const trace = String(inc.trace_id || "");
-      const idx = trace.indexOf("_");
-      if (idx === -1) return false;
-      const prefix = trace.slice(0, idx);
-      const runId = trace.slice(idx + 1);
-      return (
-        prefix === "learn-v24" &&
-        runId.length === 32 &&
-        inc.project === "Support-Bot" &&
-        inc.agent_id === "refund-agent" &&
-        inc.deploy_sha === "a4f91e" &&
-        inc.incident_type === "deployment_cost_spike"
-      );
-    }
-
-    function render() {
-      const d = state.data;
-      if (!d) return;
-
-      const mem = d.health?.memory || {};
-      const groq = d.groq || {};
-      const budgets = d.policies?.budgets || {};
-      const maxSteps = Number(d.policies?.max_steps || 4);
-      const history = d.history || [];
-      const incidents = d.incidents || [];
-
-      if (state.user) {
-        $("user-card").hidden = false;
-        $("user-name").textContent = state.user.full_name || "Signed In";
-        $("user-email").textContent = state.user.email || "";
-        const roleUpper = String(state.user.role || "viewer").toUpperCase();
-        $("user-role").textContent = roleUpper;
-      } else {
-        $("user-card").hidden = true;
-      }
-      applyPermissions();
-
-      $("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
-
-      const lamp = $("hindsight-lamp");
-      lamp.className = "dot " + (mem.connected ? "ok" : "err");
-      $("hindsight-label").textContent = mem.label || (mem.connected ? "Hindsight Cloud connected" : "Hindsight disconnected");
-      $("hindsight-meta").textContent = "Bank: cost-guardian-ops · " + (mem.base_url || "offline") + (mem.last_error ? " (" + mem.last_error + ")" : "");
-
-      const groqPill = $("groq-pill");
-      groqPill.className = "pill " + (groq.connected ? "ok" : "warn");
-      groqPill.textContent = groq.label || "Groq";
-
-      $("feed-mode-pill").textContent = d.health?.mock_upstream ? "Mock Upstream" : "Live Upstream";
-
-      // Rail controls
-      const supportBudget = Number(budgets["Support-Bot"] ?? 5);
-      $("support-budget-range").value = supportBudget;
-      $("support-budget-val").textContent = "$" + supportBudget.toFixed(2);
-      $("max-steps-range").value = maxSteps;
-      $("max-steps-val").textContent = String(maxSteps);
-
-      $("all-budgets-fields").innerHTML = Object.entries(budgets).map(([name, val]) => `
-        <div class="control-field">
-          <label class="control-label"><span>${esc(name)} ($)</span></label>
-          <input type="number" min="0.1" step="0.5" data-budget-project="${esc(name)}" value="${Number(val).toFixed(2)}" />
-        </div>
-      `).join("");
-
-      const groqSelect = $("groq-project");
-      const currentProj = groqSelect.value;
-      groqSelect.innerHTML = Object.keys(budgets).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
-      if (currentProj && budgets[currentProj] !== undefined) groqSelect.value = currentProj;
-
-      // KPIs
-      const m = d.metrics || {};
-      const spent = Number(m.total_spent_usd || 0);
-      const saved = Number(m.total_saved_usd || 0);
-      const blocked = Number(m.blocked_count || 0);
-      const totalReq = Number(m.total_requests || 0);
-      const totalBudget = Object.values(budgets).reduce((a, b) => a + Number(b || 0), 0);
-
-      $("kpi-spent").textContent = money(spent);
-      $("kpi-spent-rate").textContent = totalBudget ? pct(spent, totalBudget) : "—";
-      $("kpi-saved").textContent = money(saved);
-      $("kpi-saved-rate").textContent = pct(saved, spent + saved);
-      $("kpi-blocked").textContent = blocked.toLocaleString();
-      $("kpi-blocked-rate").textContent = pct(blocked, totalReq);
-      $("kpi-requests-count").textContent = `of ${totalReq.toLocaleString()} requests`;
-
-      const hrs = String(d.forecasts?.["Support-Bot"]?.hours_until_exhausted ?? "Safe");
-      $("kpi-forecast").textContent = hrs.startsWith("Safe") ? "Safe" : hrs.includes("EXHAUSTED") ? "Exhausted" : hrs + " left";
-
-      renderBars(history, budgets, d.agents || [], d.policies?.policies || {});
-      renderFeed(history);
-      renderInvestigation(incidents, d.policies?.policies || {});
-      renderTabs(d);
-    }
-
-    function renderBars(history, budgets, agents, policies) {
-      const projTotals = {};
-      const projCounts = {};
-      Object.keys(budgets).forEach((k) => { projTotals[k] = 0; projCounts[k] = 0; });
-
-      const agentTotals = {};
-      const agentCounts = {};
-      agents.forEach((a) => { agentTotals[a] = 0; agentCounts[a] = 0; });
-
-      for (const row of history) {
-        const p = row.project || "Unknown";
-        const a = row.agent_id || "Unknown";
-        const cost = Number(row.final_cost_usd || 0);
-        projTotals[p] = (projTotals[p] || 0) + cost;
-        projCounts[p] = (projCounts[p] || 0) + 1;
-        agentTotals[a] = (agentTotals[a] || 0) + cost;
-        agentCounts[a] = (agentCounts[a] || 0) + 1;
-      }
-
-      const projRanked = Object.entries(projTotals).sort((a, b) => b[1] - a[1]);
-      const projPeak = Math.max(...projRanked.map((x) => x[1]), 0.0001);
-      $("project-bars").innerHTML = projRanked.slice(0, 4).map(([name, val]) => `
-        <div class="bar-row">
-          <span class="bar-name" title="${esc(name)}">${esc(name)}</span>
-          <div class="bar-track">
-            <div class="bar-fill" style="width:${Math.max(val > 0 ? 3 : 0, (val / projPeak) * 84)}%"></div>
-            <span class="bar-val">${money(val)}</span>
-          </div>
-        </div>
-      `).join("");
-      $("project-details-body").innerHTML = projRanked.map(([name, val]) => `
-        <tr>
-          <td>${esc(name)}</td>
-          <td class="mono">${projCounts[name] || 0}</td>
-          <td class="mono">${money(val)}</td>
-          <td class="mono">${money(budgets[name] || 0)}</td>
-        </tr>
-      `).join("");
-
-      const agentRanked = Object.entries(agentTotals).sort((a, b) => b[1] - a[1]);
-      const agentPeak = Math.max(...agentRanked.map((x) => x[1]), 0.0001);
-      $("agent-bars").innerHTML = agentRanked.slice(0, 4).map(([name, val]) => `
-        <div class="bar-row">
-          <span class="bar-name" title="${esc(name)}">${esc(name)}</span>
-          <div class="bar-track">
-            <div class="bar-fill" style="width:${Math.max(val > 0 ? 3 : 0, (val / agentPeak) * 84)}%"></div>
-            <span class="bar-val">${money(val)}</span>
-          </div>
-        </div>
-      `).join("");
-      $("agent-details-body").innerHTML = agentRanked.map(([name, val]) => `
-        <tr>
-          <td>${esc(name)}</td>
-          <td class="mono">${agentCounts[name] || 0}</td>
-          <td class="mono">${money(val)}</td>
-          <td><span class="badge ${esc(policies[name] || "NORMAL")}">${esc(policies[name] || "NORMAL")}</span></td>
-        </tr>
-      `).join("");
-    }
-
-    function renderFeed(history) {
-      if (!history.length) {
-        $("feed-body").innerHTML = '<tr><td colspan="6" class="empty-cell">Run a simulation or send traffic to populate the request ledger.</td></tr>';
-        return;
-      }
-      $("feed-body").innerHTML = history.slice(0, 15).map((r) => `
-        <tr>
-          <td>${esc(r.provider)}</td>
-          <td class="mono">${esc(r.agent_id)}</td>
-          <td class="mono">${esc(r.deploy_sha || r.deploy_version || "—")}</td>
-          <td class="mono">${Number(r.tokens || 0).toLocaleString()}</td>
-          <td class="mono" title="${esc(r.final_model)}">${money(r.final_cost_usd)}</td>
-          <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
-        </tr>
-      `).join("");
-    }
-
-    function renderInvestigation(incidents, policies) {
-      const pending = incidents.find((i) => i.status === "OPEN" && isLearningStart(i));
-      const latest = pending || incidents.find((i) => i.status === "OPEN") || incidents[0] || null;
-      $("learning-btn").disabled = Boolean(pending) || state.busy;
-      const panel = $("investigation-panel");
-
-      if (!latest) {
-        panel.classList.add("clear");
-        $("investigation-source").className = "pill ok";
-        $("investigation-source").textContent = "All Clear";
-        $("investigation-content").innerHTML = `
-          <div style="padding:24px 8px;text-align:center;color:var(--muted);">
-            <strong style="display:block;font-size:13.5px;color:var(--ink);margin-bottom:4px;">No open incidents</strong>
-            Run a simulation from the left sidebar to test Hindsight Cloud recall, Groq diagnosis, and remediation policies.
-          </div>
-        `;
-        return;
-      }
-
-      panel.classList.toggle("clear", latest.status !== "OPEN");
-      const src = latest.memory_source || "Pending";
-      $("investigation-source").className = "pill " + (src.includes("Hindsight") ? "ok" : "warn");
-      $("investigation-source").textContent = src;
-
-      const defaultNote = latest.recommended_fix || (pending
-        ? "Disable full_history_enabled in support_prompt.py and limit the refund agent's conversation history to the most recent messages."
-        : "");
-      const currentPolicy = policies[latest.agent_id] || (latest.incident_type === "deployment_cost_spike" ? "BLOCK" : "DOWNGRADE");
-      const policyOptions = pending ? ["NORMAL", "DOWNGRADE"] : ["BLOCK", "DOWNGRADE", "NORMAL"];
-      const selectedPolicy = policyOptions.includes(currentPolicy) ? currentPolicy : policyOptions[0];
-
-      let html = `
-        <div class="alert-box">
-          <strong>${pending ? "Step 1 of 2 · " : ""}${esc(latest.incident_type)}</strong> · ${esc(latest.agent_id)} (${esc(latest.project)})<br/>
-          <span>${esc(latest.reason)}</span>
-        </div>
-        <div class="finding-block">
-          <strong>Recalled Memory (Hindsight Bank: cost-guardian-ops)</strong>
-          ${esc(latest.recalled_memory || "Waiting for investigation…")}
-        </div>
-        <div class="finding-block">
-          <strong>Recommended Fix</strong>
-          ${esc(latest.recommended_fix || "Review the incident and verify a mitigation.")}
-        </div>
-      `;
-
-      if (latest.status === "OPEN") {
-        const editDisabled = canEdit() ? "" : "disabled";
-        html += `
-          <div class="control-field">
-            <label class="control-label" for="verify-note"><span>Verified resolution note</span></label>
-            <textarea id="verify-note" ${editDisabled}>${esc(defaultNote)}</textarea>
-          </div>
-          <div class="control-field">
-            <label class="control-label" for="verify-policy"><span>Enforcement policy</span></label>
-            <select id="verify-policy" ${editDisabled}>
-              ${policyOptions.map((p) => `<option value="${p}" ${p === selectedPolicy ? "selected" : ""}>${p}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-actions">
-            <button class="btn btn-accent" id="verify-submit-btn" type="button" ${editDisabled}>Verify Fix &amp; Retain in Hindsight</button>
-            <button class="btn" id="compare-groq-btn" type="button" ${editDisabled}>Compare Groq vs Hindsight</button>
-            <button class="btn" id="dismiss-incident-btn" type="button" ${editDisabled}>Dismiss</button>
-          </div>
-        `;
-      } else {
-        const editDisabled = canEdit() ? "" : "disabled";
-        html += `
-          <div class="form-actions">
-            <span class="badge ${esc(latest.status)}">${esc(latest.status)}</span>
-            <button class="btn" id="compare-groq-btn" type="button" ${editDisabled}>Compare Groq vs Hindsight</button>
-          </div>
-        `;
-      }
-
-      if (state.compareResult && state.compareResult.incidentId === latest.id) {
-        const cmp = state.compareResult;
-        html += `
-          <div class="compare-grid">
-            <div class="compare-card">
-              <h4>Stateless Groq (No Memory)</h4>
-              <pre>${esc(JSON.stringify(cmp.stateless, null, 2))}</pre>
-            </div>
-            <div class="compare-card">
-              <h4>Guardian (Groq + Hindsight Cloud)</h4>
-              <pre>${esc(JSON.stringify(cmp.with_memory?.groq_diagnosis || cmp.with_memory, null, 2))}</pre>
-            </div>
-          </div>
-        `;
-      }
-
-      $("investigation-content").innerHTML = html;
-
-      const verifyBtn = $("verify-submit-btn");
-      if (verifyBtn) {
-        verifyBtn.addEventListener("click", () => handleVerify(latest, Boolean(pending)));
-      }
-      const dismissBtn = $("dismiss-incident-btn");
-      if (dismissBtn) {
-        dismissBtn.addEventListener("click", () => handleDismiss(latest.id));
-      }
-      const compareBtn = $("compare-groq-btn");
-      if (compareBtn) {
-        compareBtn.addEventListener("click", () => handleCompare(latest.id));
-      }
-    }
-
-    function renderTabs(d) {
-      const incidents = d.incidents || [];
-      $("tab-incidents").innerHTML = incidents.length
-        ? `<div class="incident-list">${incidents.map((i) => `
-            <div class="incident-card">
-              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
-                <strong>${esc(i.incident_type)} · <span class="mono">${esc(i.agent_id)}</span> (${esc(i.project)})</strong>
-                <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
-              </div>
-              <div style="color:var(--ink-secondary);font-size:12.5px;">${esc(i.reason)}</div>
-              <div class="mono" style="font-size:11.5px;color:var(--muted);">
-                Deploy: ${esc(i.deploy_sha || "—")} · Memory: ${esc(i.memory_source || "Pending")} · Created: ${esc(i.created_at)}
-              </div>
-            </div>
-          `).join("")}</div>`
-        : '<div class="empty-cell">No incidents have been raised yet.</div>';
-
-      const deps = d.deployments || [];
-      $("tab-deployments").innerHTML = deps.length
-        ? `<div class="table-wrap tall"><table>
-            <thead><tr><th>Created</th><th>Project</th><th>Deploy SHA</th><th>Author</th><th>Commit</th><th>Requests</th><th>Spend</th></tr></thead>
-            <tbody>${deps.map((dep) => `
-              <tr>
-                <td class="mono">${esc(dep.created_at)}</td>
-                <td>${esc(dep.project)}</td>
-                <td class="mono">${esc(dep.deploy_sha)}</td>
-                <td>${esc(dep.author || "—")}</td>
-                <td>${esc(dep.commit_message || "—")}</td>
-                <td class="mono">${Number(dep.request_count || 0)}</td>
-                <td class="mono">${money(dep.spend_after_deploy)}</td>
-              </tr>
-            `).join("")}</tbody>
-          </table></div>`
-        : '<div class="empty-cell">Deployment SHAs appear here after CI/CD webhooks or deploy simulations run.</div>';
-
-      const mems = d.memories || [];
-      $("tab-memory").innerHTML = mems.length
-        ? `<div class="table-wrap tall"><table>
-            <thead><tr><th>Source</th><th>Incident Type</th><th>Agent</th><th>Policy</th><th>Summary &amp; Fix</th></tr></thead>
-            <tbody>${mems.map((m) => `
-              <tr>
-                <td><span class="pill ${String(m.source || "").includes("Hindsight") ? "ok" : ""}">${esc(m.source || "Local")}</span></td>
-                <td class="mono">${esc(m.incident_type)}</td>
-                <td class="mono">${esc(m.agent_id)}</td>
-                <td><span class="badge ${esc(m.applied_policy || m.suggested_policy || "NORMAL")}">${esc(m.applied_policy || m.suggested_policy || "—")}</span></td>
-                <td style="white-space:normal;min-width:260px;">${esc(m.summary)}<br/><small style="color:var(--muted);">Fix: ${esc(m.recommended_fix)}</small></td>
-              </tr>
-            `).join("")}</tbody>
-          </table></div>`
-        : '<div class="empty-cell">No verified memories stored yet.</div>';
-
-      const forecasts = Object.values(d.forecasts || {});
-      const policies = d.policies?.policies || {};
-      $("tab-forecasts").innerHTML = `
-        <div class="grid-2">
-          <div>
-            <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:600;">Project Spend Forecasts</h3>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Project</th><th>Spent</th><th>Budget</th><th>Burn/hr</th><th>Remaining</th></tr></thead>
-              <tbody>${forecasts.map((f) => `
-                <tr>
-                  <td>${esc(f.project)}</td>
-                  <td class="mono">${money(f.spent_usd)}</td>
-                  <td class="mono">${money(f.budget_usd)}</td>
-                  <td class="mono">${money(f.burn_rate_per_hour_usd)}</td>
-                  <td class="mono">${esc(f.hours_until_exhausted)}</td>
-                </tr>
-              `).join("")}</tbody>
-            </table></div>
-          </div>
-          <div>
-            <h3 style="margin:0 0 8px;font-size:13.5px;font-weight:600;">Active Agent Policies</h3>
-            <div class="table-wrap"><table>
-              <thead><tr><th>Agent</th><th>Mode</th><th>Change</th></tr></thead>
-              <tbody>${(d.agents || []).map((ag) => {
-                const mode = policies[ag] || "NORMAL";
-                return `<tr>
-                  <td class="mono">${esc(ag)}</td>
-                  <td><span class="badge ${esc(mode)}">${esc(mode)}</span></td>
-                  <td>
-                    <div style="display:flex;gap:6px;">
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','NORMAL')">NORMAL</button>
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','DOWNGRADE')">DOWNGRADE</button>
-                      <button class="btn" style="padding:4px 8px;font-size:11.5px;" ${canEdit() ? "" : "disabled"} onclick="setAgentPolicy('${esc(ag)}','BLOCK')">BLOCK</button>
-                    </div>
-                  </td>
-                </tr>`;
-              }).join("")}</tbody>
-            </table></div>
-          </div>
-        </div>
-      `;
-
-      const hist = d.history || [];
-      $("tab-telemetry").innerHTML = hist.length
-        ? `<div class="table-wrap tall"><table>
-            <thead><tr><th>Time</th><th>Project</th><th>Agent</th><th>Trace</th><th>Model</th><th>Tokens</th><th>Final Cost</th><th>Saved</th><th>Status</th></tr></thead>
-            <tbody>${hist.slice(0, 100).map((r) => `
-              <tr>
-                <td class="mono">${esc(r.created_at)}</td>
-                <td>${esc(r.project)}</td>
-                <td class="mono">${esc(r.agent_id)}</td>
-                <td class="mono">${esc(r.trace_id)}</td>
-                <td class="mono">${esc(r.final_model)}</td>
-                <td class="mono">${Number(r.tokens || 0).toLocaleString()}</td>
-                <td class="mono">${money(r.final_cost_usd)}</td>
-                <td class="mono">${money(r.saved_usd)}</td>
-                <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
-              </tr>
-            `).join("")}</tbody>
-          </table></div>`
-        : '<div class="empty-cell">No telemetry logged yet.</div>';
-    }
-
-    async function setAgentPolicy(agentId, mode) {
-      try {
-        setBusy(true);
-        await apiFetch(`/api/policies/${encodeURIComponent(agentId)}`, {
-          method: "PUT",
-          body: JSON.stringify({ mode }),
-        });
-        showBanner(`Policy for ${agentId} set to ${mode}.`, "ok");
-        await loadState();
-      } catch (err) {
-        showBanner("Policy update failed: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    }
-    window.setAgentPolicy = setAgentPolicy;
-
-    async function handleVerify(incident, isLearning) {
-      const note = ($("verify-note")?.value || "").trim();
-      const policy = $("verify-policy")?.value || "DOWNGRADE";
-      if (isLearning && !note) {
-        showBanner("Enter a verified resolution note before retaining in Hindsight Cloud.", "warn");
-        return;
-      }
-      try {
-        setBusy(true);
-        const res = await apiFetch(`/api/incidents/${encodeURIComponent(incident.id)}/verify`, {
-          method: "POST",
-          body: JSON.stringify({ policy, fix_note: note, require_cloud: isLearning }),
-        });
-        if (isLearning) {
-          showBanner("Step 1 verified & retained in Hindsight Cloud. Launching Step 2 regression (b7d2c1)…", "ok");
-          const follow = await apiFetch("/api/simulate/learning_followup", {
-            method: "POST",
-            body: JSON.stringify({ incident_id: incident.id, verification: res }),
-          });
-          state.data = follow.state;
-          render();
-          showBanner("Step 2 of 2 complete: Hindsight Cloud recalled your verified fix for b7d2c1.", "ok");
-        } else {
-          showBanner(`Incident verified and stored in ${res.stored_in}.`, "ok");
-          await loadState();
-        }
-      } catch (err) {
-        showBanner("Verification failed: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function handleDismiss(incidentId) {
-      try {
-        setBusy(true);
-        await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/dismiss`, { method: "POST" });
-        showBanner("Incident dismissed.", "ok");
-        await loadState();
-      } catch (err) {
-        showBanner("Could not dismiss incident: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function handleCompare(incidentId) {
-      try {
-        setBusy(true);
-        const res = await apiFetch(`/api/incidents/${encodeURIComponent(incidentId)}/compare`, { method: "POST" });
-        state.compareResult = { incidentId, stateless: res.stateless, with_memory: res.with_memory };
-        if (res.state) state.data = res.state;
-        render();
-      } catch (err) {
-        showBanner("Comparison failed: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    // Event wiring
-    $("support-budget-range").addEventListener("input", (e) => {
-      const val = Number(e.target.value).toFixed(2);
-      $("support-budget-val").textContent = "$" + val;
-      const input = document.querySelector('input[data-budget-project="Support-Bot"]');
-      if (input) input.value = val;
-    });
-    $("max-steps-range").addEventListener("input", (e) => {
-      $("max-steps-val").textContent = e.target.value;
-    });
-
-    $("save-guardrails-btn").addEventListener("click", async () => {
-      const budgets = {};
-      document.querySelectorAll("input[data-budget-project]").forEach((el) => {
-        budgets[el.dataset.budgetProject] = Math.max(0.1, Number(el.value || 5));
-      });
-      budgets["Support-Bot"] = Number($("support-budget-range").value);
-      const max_steps = Number($("max-steps-range").value);
-      try {
-        setBusy(true);
-        const res = await apiFetch("/api/guardrails", {
-          method: "PUT",
-          body: JSON.stringify({ budgets, max_steps }),
-        });
-        state.data = res.state;
-        render();
-        showBanner("Guardrails saved.", "ok");
-      } catch (err) {
-        showBanner("Could not save guardrails: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    });
-
-    document.querySelectorAll("button[data-sim]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const scenario = btn.dataset.sim;
-        try {
-          setBusy(true);
-          const res = await apiFetch(`/api/simulate/${encodeURIComponent(scenario)}`, { method: "POST" });
-          state.data = res.state;
-          render();
-          showBanner(`Simulation "${scenario}" finished.`, "ok");
-        } catch (err) {
-          showBanner(`Simulation "${scenario}" failed: ${err.message}`, "err");
-        } finally {
-          setBusy(false);
-        }
-      });
-    });
-
-    $("reset-demo-btn").addEventListener("click", async () => {
-      try {
-        setBusy(true);
-        await apiFetch("/api/reset", { method: "POST" });
-        state.compareResult = null;
-        await loadState();
-        showBanner("Demo state reset.", "ok");
-      } catch (err) {
-        showBanner("Reset failed: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    });
-
-    $("refresh-btn").addEventListener("click", loadState);
-    $("dismiss-banner-btn").addEventListener("click", () => { $("status-banner").hidden = true; });
-    $("toggle-rail-btn").addEventListener("click", () => { $("rail").classList.toggle("open"); });
-
-    $("toggle-project-details").addEventListener("click", () => {
-      const w = $("project-details-wrap");
-      w.hidden = !w.hidden;
-    });
-    $("toggle-agent-details").addEventListener("click", () => {
-      const w = $("agent-details-wrap");
-      w.hidden = !w.hidden;
-    });
-
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeTab = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        document.querySelectorAll(".tab-pane").forEach((p) => { p.hidden = p.id !== "tab-" + state.activeTab; });
-      });
-    });
-
-    $("auto-refresh-toggle").addEventListener("change", (e) => {
-      if (state.autoTimer) {
-        clearInterval(state.autoTimer);
-        state.autoTimer = null;
-      }
-      if (e.target.checked) {
-        state.autoTimer = setInterval(loadState, 5000);
-      }
-    });
-
-    $("groq-test-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        setBusy(true);
-        const res = await apiFetch("/api/groq/test", {
-          method: "POST",
-          body: JSON.stringify({
-            prompt: $("groq-prompt").value,
-            project: $("groq-project").value || "Support-Bot",
-            agent_id: $("groq-agent").value || "groq-test-agent",
-          }),
-        });
-        if (res.state) {
-          state.data = res.state;
-          render();
-        }
-        const r = res.result;
-        if (!r.ok) {
-          $("groq-result").innerHTML = `<div class="banner err"><span>${esc(r.error)}</span></div>`;
-        } else {
-          $("groq-result").innerHTML = `
-            <div class="compare-card">
-              <h4>${esc(r.model)} · ${r.prompt_tokens} in / ${r.completion_tokens} out · ${money(r.cost_usd)} · <span class="badge ${esc(r.gatekeeper?.status)}">${esc(r.gatekeeper?.status)}</span></h4>
-              <pre>${esc(r.content)}</pre>
-            </div>
-          `;
-        }
-      } catch (err) {
-        showBanner("Groq test failed: " + err.message, "err");
-      } finally {
-        setBusy(false);
-      }
-    });
-
-    document.querySelectorAll(".auth-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const target = tab.dataset.authTab;
-        document.querySelectorAll(".auth-tab").forEach((t) => t.classList.toggle("active", t === tab));
-        $("auth-signin-form").hidden = target !== "signin";
-        $("auth-signup-form").hidden = target !== "signup";
-        showAuthError("");
-      });
-    });
-
-    $("auth-signin-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      showAuthError("");
-      try {
-        $("signin-submit-btn").disabled = true;
-        const res = await apiFetch("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({
-            email: $("signin-email").value,
-            password: $("signin-password").value,
-          }),
-        });
-        setSession(res.token, res.user);
-        showScreen(true);
-        await loadState();
-      } catch (err) {
-        showAuthError(err.message);
-      } finally {
-        $("signin-submit-btn").disabled = false;
-      }
-    });
-
-    $("auth-signup-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      showAuthError("");
-      try {
-        $("signup-submit-btn").disabled = true;
-        const res = await apiFetch("/api/auth/register", {
-          method: "POST",
-          body: JSON.stringify({
-            full_name: $("signup-name").value,
-            email: $("signup-email").value,
-            password: $("signup-password").value,
-            confirm_password: $("signup-confirm").value,
-          }),
-        });
-        setSession(res.token, res.user);
-        showScreen(true);
-        await loadState();
-      } catch (err) {
-        showAuthError(err.message);
-      } finally {
-        $("signup-submit-btn").disabled = false;
-      }
-    });
-
-    $("demo-workspace-btn").addEventListener("click", async () => {
-      showAuthError("");
-      try {
-        $("demo-workspace-btn").disabled = true;
-        const res = await apiFetch("/api/auth/demo", { method: "POST", body: JSON.stringify({}) });
-        setSession(res.token, res.user);
-        showScreen(true);
-        await loadState();
-      } catch (err) {
-        showAuthError(err.message);
-      } finally {
-        $("demo-workspace-btn").disabled = false;
-      }
-    });
-
-    $("sign-out-btn").addEventListener("click", async () => {
-      try {
-        if (state.token) {
-          await apiFetch("/api/auth/logout", { method: "POST" });
-        }
-      } catch {
-      } finally {
-        setSession("", null);
-        state.data = null;
-        showScreen(false);
-      }
-    });
-
-    bootstrapAuth();
-  </script>
+  <dialog id="scenarios" aria-labelledby="scenarios-title">
+    <div class="panel-head">
+      <h2 id="scenarios-title">Simulate traffic</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close simulations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#close"/></svg></button></form>
+    </div>
+    <p>Send test requests through your workspace guardrails. Results count toward project spend.</p>
+    <button data-sim="normal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#signal"/></svg> <span>Normal traffic<small>Send five routine requests.</small></span></button>
+    <button data-sim="runaway_loop"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#refresh"/></svg> <span>Runaway loop<small>Test the maximum number of steps.</small></span></button>
+    <button data-sim="bad_deploy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#stack"/></svg> <span>Bad deployment<small>Reproduce a cost spike in v2.4.</small></span></button>
+    <button data-sim="learning_curve" id="learning-btn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#brain"/></svg> <span>Two-step learning<small>Verify a fix, then test Hindsight recall.</small></span></button>
+    <button data-sim="budget_burst"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#wallet"/></svg> <span>Budget burst<small>Test a project budget limit.</small></span></button>
+    <button data-sim="policy_test"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/app/static/icons.svg#bot"/></svg> <span>Agent policy<small>Check the refund agent’s current policy.</small></span></button>
+  </dialog>
 </body>
 </html>

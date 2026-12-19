@@ -158,6 +158,7 @@
     color:#201004; background:#ffb742;}
 .guardian .ALLOWED {background:#00e77f;color:#043722;}
 .guardian .BLOCKED {background:#cc143e;color:white;}
+.guardian .KILLED {background:#dc2626;color:#fff;box-shadow:0 0 10px #ef444488;}
 .guardian .DOWNGRADED {background:#ffd342;}
 .guardian .investigation {
     border-color:#ffb91f; padding:1.15cqw 1.45cqw 1.35cqw;
@@ -350,4 +351,56 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .stApp * {transition:none!important; animation:none!important; scroll-behavior:auto!important;}
+}
+
+/* Phylax Symbiote Command Strip & Before/After Learning Panel */
+.symbiote-strip {
+    display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+    background:linear-gradient(120deg,#08152f,#0c1d42 60%,#09132b);
+    border:1px solid #264883; border-radius:12px; padding:10px 16px; margin-bottom:12px;
+    box-shadow:inset 0 1px 12px #0ea5e922;
+}
+.symbiote-strip.killed {
+    background:linear-gradient(120deg,#3b0a14,#22060d 60%,#190409);
+    border-color:#ef4444; box-shadow:inset 0 1px 16px #ef444444;
+}
+.sym-badge {
+    display:inline-flex; align-items:center; gap:8px; padding:4px 12px; border-radius:999px;
+    font-weight:700; font-size:0.82rem; letter-spacing:0.03em;
+}
+.sym-badge.armed { background:#10b98122; color:#34d399; border:1px solid #10b98166; }
+.sym-badge.killed { background:#ef444433; color:#fecaca; border:1px solid #ef4444; }
+.stApp .st-key-symbiote_global_kill_armed button {
+    background:linear-gradient(100deg,#065f46,#047857) !important;
+    border:1px solid #10b981 !important; color:#ecfdf5 !important; font-weight:700 !important;
+}
+.stApp .st-key-symbiote_global_kill_active button {
+    background:linear-gradient(100deg,#b91c1c,#dc2626) !important;
+    border:1px solid #f87171 !important; color:#fef2f2 !important; font-weight:700 !important;
+    box-shadow:0 0 16px #ef444466 !important;
+}
+.stApp [class*="st-key-kill_agent_active_"] button {
+    background:#450a0a !important; border:1px solid #ef4444 !important; color:#fecaca !important;
+    font-weight:650 !important;
+}
+.stApp [class*="st-key-kill_agent_armed_"] button {
+    background:#081938 !important; border:1px solid #264883 !important; color:#bae6fd !important;
+}
+.guardian .symbiote-compare {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.4cqw; margin-bottom:1.4cqw;
+}
+.guardian .compare-card { display:flex; flex-direction:column; gap:.55cqw; }
+.guardian .compare-cold { border-color:#7f1d1d; background:linear-gradient(170deg,#1f0d14,#0a1126 55%,#070e22); }
+.guardian .compare-warm { border-color:#059669; background:linear-gradient(170deg,#062620,#08152d 55%,#070e22); }
+.guardian .sym-row {
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    padding:6px 0; border-bottom:1px solid #1e2f5488; font-size:clamp(12px,1.05cqw,16px);
+}
+.guardian .sym-row span:first-child { color:#9fb6e0; white-space:nowrap; flex-shrink:0; }
+.guardian .sym-bad { color:#fda4af; }
+.guardian .sym-good { color:#34d399; }
+.guardian .sym-rule { color:#e2e8f0; max-width:34ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.guardian .sym-empty { color:#94a3b8; padding:14px 4px; font-size:clamp(12px,1.05cqw,16px); }
+@media (max-width:850px) {
+    .guardian .symbiote-compare { grid-template-columns:1fr; }
 }

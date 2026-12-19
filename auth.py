@@ -367,3 +367,97 @@ def revoke_token(raw_token: str | None) -> bool:
             (now_iso, digest),
         )
         return result.rowcount > 0
+
+
+def require_gateway_auth() -> bool:
+    """Return True when /v1/chat/completions requires a valid Phylax gateway API key."""
+    return os.getenv("REQUIRE_GATEWAY_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def create_gateway_key(
+    *,
+    name: str,
+    project: str = "Support-Bot",
+    agent_id: str = "",
+    org_id: str = "default-org",
+    created_by: str = "",
+) -> dict[str, Any]:
+    """Generate a scoped Phylax gateway API key (plaintext returned once, SHA-256 stored)."""
+    clean_name = sanitize_name(name)
+    clean_org = str(org_id or "default-org").strip() or "default-org"
+    raw_key = f"phylax_sk_{secrets.token_urlsafe(24)}"
+    key_prefix = raw_key[:18]
+    key_hash = hash_token(raw_key)
+    key_id = str(uuid4())
+    now_iso = _format_iso(_utc_now())
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO api_keys(id, name, key_prefix, key_hash, project, agent_id, org_id, created_by, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (key_id, clean_name, key_prefix, key_hash, project.strip() or "Support-Bot", agent_id.strip(), clean_org, created_by, now_iso),
+        )
+    return {
+        "id": key_id,
+        "name": clean_name,
+        "key_prefix": key_prefix,
+        "api_key": raw_key,
+        "project": project.strip() or "Support-Bot",
+        "agent_id": agent_id.strip(),
+        "org_id": clean_org,
+        "created_at": now_iso,
+    }
+
+
+def verify_gateway_key(raw_key: str | None) -> dict[str, Any] | None:
+    """Validate a gateway API key against SHA-256 hashes and update last_used_at."""
+    if not raw_key or not isinstance(raw_key, str):
+        return None
+    candidate = raw_key.strip()
+    if not candidate:
+        return None
+    db.initialize()
+    digest = hash_token(candidate)
+    row = db.one(
+        "SELECT id, name, key_prefix, key_hash, project, agent_id, org_id, created_by, created_at, last_used_at, revoked_at "
+        "FROM api_keys WHERE key_hash=?",
+        (digest,),
+    )
+    if not row or row.get("revoked_at"):
+        return None
+    if not hmac.compare_digest(row["key_hash"], digest):
+        return None
+    now_iso = _format_iso(_utc_now())
+    with db.transaction() as conn:
+        conn.execute("UPDATE api_keys SET last_used_at=? WHERE id=?", (now_iso, row["id"]))
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "key_prefix": row["key_prefix"],
+        "project": row["project"],
+        "agent_id": row["agent_id"],
+        "org_id": row.get("org_id") or "default-org",
+        "created_by": row["created_by"],
+        "created_at": row["created_at"],
+        "last_used_at": now_iso,
+    }
+
+
+def list_gateway_keys() -> list[dict[str, Any]]:
+    """Return sanitized gateway key metadata without hashes."""
+    db.initialize()
+    return db.rows(
+        "SELECT id, name, key_prefix, project, agent_id, org_id, created_by, created_at, last_used_at, revoked_at "
+        "FROM api_keys ORDER BY created_at DESC"
+    )
+
+
+def revoke_gateway_key(key_id: str) -> bool:
+    """Revoke a gateway API key by ID."""
+    db.initialize()
+    now_iso = _format_iso(_utc_now())
+    with db.transaction() as conn:
+        result = conn.execute(
+            "UPDATE api_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL",
+            (now_iso, key_id),
+        )
+        return result.rowcount > 0

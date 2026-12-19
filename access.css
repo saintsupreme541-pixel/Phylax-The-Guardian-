@@ -1,0 +1,58 @@
+/* Streamlit widgets stay native, with the same split layout as the web console. */
+.stApp { background: white; color: var(--ink); font-family: var(--guardian-font); }
+.stApp [data-testid="stHeader"],
+.stApp [data-testid="stSidebar"],
+.stApp [data-testid="stExpandSidebarButton"],
+.stApp [data-testid="stDecoration"] { display: none; }
+.stApp [data-testid="stMainBlockContainer"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  width: 100%;
+  max-width: none;
+  padding: 44px 5vw 44px calc(var(--art-size) + 5vw);
+}
+.st-key-access {
+  max-width: 412px;
+  margin-inline: auto;
+}
+.st-key-access [data-testid="stForm"] {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.st-key-access [data-testid="stForm"] [data-testid="stVerticalBlock"] { gap: 19px; }
+.st-key-access [data-testid="stWidgetLabel"] p, .st-key-access button p {
+  font: 600 14px/1.45 var(--guardian-font);
+}
+.st-key-access [data-testid="stWidgetLabel"] { margin-bottom: 8px; }
+.st-key-access [data-baseweb="input"] {
+  background: white;
+  border: 1px solid #ced9d5;
+  border-radius: 10px;
+  box-shadow: 0 2px 3px #05342506;
+  min-height: 50px;
+}
+.st-key-access input { font: 400 15px var(--guardian-font); color: var(--ink); }
+.st-key-access [data-baseweb="input"]:focus-within {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px #00765b19;
+}
+.st-key-access [data-testid="stFormSubmitButton"] button,
+.st-key-auth_demo_btn button { min-height: 49px; border-radius: 10px; }
+.st-key-access [data-testid="stFormSubmitButton"] button { margin-top: 7px; }
+.st-key-access [data-testid="stFormSubmitButton"] p { font-size: 16px; }
+.st-key-access [data-baseweb="tab-list"] { margin: 4px 0 18px; gap: 24px; }
+.st-key-access [data-baseweb="tab-panel"] { padding-top: 0; }
+.st-key-access button:focus-visible { outline: 3px solid #32af92; outline-offset: 3px; }
+@media (max-width: 800px), (max-height: 580px) {
+  .stApp [data-testid="stMainBlockContainer"] {
+    display: block;
+    padding: var(--inset) var(--inset) 40px;
+  }
+  .st-key-access { margin-block-start: 20px; padding: 0 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-key-access * { transition: none !important; }
+}
